@@ -13,7 +13,9 @@ public sealed partial class WhatsAppService
         // implies confirmation of their family, and an alias is not needed to be counted.
         var people = (await store.ParticipationsAsync(eventId, ct)).DistinctBy(x => x.PersonId).ToArray();
         var confirmed = people.Where(x => x.Status == ParticipationStatus.Confirmed).Select(x => x.PersonId).ToHashSet();
-        var stays = (await store.ListAsync<AttendanceStay>(eventId, ct)).ToDictionary(x => x.Id);
+        var fixedDates = await AttendanceSettingsAsync(eventId, ct) is { AskStayDates: false };
+        var stays = await WithImplicitStaysAsync(eventId, confirmed,
+            (await store.ListAsync<AttendanceStay>(eventId, ct)).ToDictionary(x => x.Id), ct);
         var missingStays = confirmed.Count(x => !stays.ContainsKey(x));
         if (day.HasValue)
             confirmed.RemoveWhere(x => !stays.TryGetValue(x, out var stay) || stay.Arrival > day.Value || stay.LastDay < day.Value);
@@ -37,11 +39,12 @@ public sealed partial class WhatsAppService
             + $"✅ Confermati: {Number(confirmed.Count)}\n👥 Adulti: {Number(adults)} · Bambini: {Number(children)}\n"
             + $"Fuori nucleo attivo / età non specificata: {Number(unknown)}\n"
             + $"🤔 Indecisi: {Number(people.Count(x => x.Status == ParticipationStatus.Undecided))} · Assenti: {Number(people.Count(x => x.Status == ParticipationStatus.Absent))} · Senza risposta: {Number(people.Count(x => x.Status == ParticipationStatus.NoResponse))}\n"
-            + $"🧳 Confermati con soggiorno da completare: {Number(missingStays)}" + (day.HasValue ? " (esclusi dal giorno)" : "") + "\n\n"
+            + (fixedDates ? "" : $"🧳 Confermati con soggiorno da completare: {Number(missingStays)}" + (day.HasValue ? " (esclusi dal giorno)" : "") + "\n")
+            + "\n"
             + (questionTotals.Length == 0 ? "" : questionTotals + "\n\n")
             + (blocks.Length == 0 ? "Nessun nucleo con presenze confermate per ora." : string.Join("\n\n", blocks.Skip((page - 1) * 5).Take(5)))
             + (page < pages ? $"\n\n➡️ Pagina successiva:\n{summaryCommand} {Number(page + 1)}" : "")
-            + "\n\nIo conto le presenze, voi contate i dolci. 🍰";
+            + "\n\nIo conto le presenze, voi contate le calorie. 🔥🍖";
         // Totali delle domande aggiuntive solo in prima pagina, e solo se il messaggio resta nel limite di WhatsApp.
         var reply = Compose("");
         if (page == 1)

@@ -1,6 +1,10 @@
 @model TRobot.Application.WhatsApp.AttendanceOverview
 @using TRobot.Domain
-@{ ViewData["Title"] = "Soggiorni"; }
+@{
+    ViewData["Title"] = "Soggiorni";
+    // Evento di un solo giorno con date fisse (si va e si torna): il soggiorno non ha senso e non viene mostrato.
+    var singleDay = !Model.Collection.AskStayDates && Model.Collection.EventDays == 1;
+}
 <h1>Soggiorni · @Model.EventName</h1>
 <partial name="_EventNavigation" model="Model.EventId" />
 <p>Quadro riservato agli organizzatori. Arrivo e ultimo giorno inclusi; notti = giorni meno uno. I conteggi comprendono solo presenze confermate con soggiorno completo.</p>
@@ -102,16 +106,17 @@
 </section>
 <p class="form-text">Su schermi piccoli puoi scorrere la tabella orizzontalmente per consultare tutte le date.</p>
 <div class="table-responsive" role="region" aria-label="Soggiorni dei partecipanti, tabella scorrevole" tabindex="0"><table class="table">
-<thead><tr><th scope="col">Persona</th><th scope="col">Presenza</th><th scope="col">Arrivo</th><th scope="col">Giorni</th><th scope="col">Ultimo giorno</th><th scope="col">Notti</th></tr></thead>
+<thead><tr><th scope="col">Persona</th><th scope="col">Presenza</th>@if (!singleDay) { <th scope="col">Arrivo</th><th scope="col">Giorni</th><th scope="col">Ultimo giorno</th><th scope="col">Notti</th> }</tr></thead>
 <tbody>
 @foreach (var person in Model.People)
 {
     var status = person.Status switch { ParticipationStatus.Confirmed => "Confermato", ParticipationStatus.Absent => "Assente", ParticipationStatus.Undecided => "Indeciso", _ => "Senza risposta" };
-    <tr><td>@person.Name</td><td>@status</td><td>@(person.Stay?.Arrival.ToString("dd/MM/yyyy") ?? (person.Status == ParticipationStatus.Confirmed ? "Da completare" : "-"))</td><td>@person.Stay?.Days</td><td>@person.Stay?.LastDay.ToString("dd/MM/yyyy")</td><td>@person.Stay?.Nights</td></tr>
+    <tr><td>@person.Name</td><td>@status</td>@if (!singleDay) { <td>@(person.Stay?.Arrival.ToString("dd/MM/yyyy") ?? (person.Status == ParticipationStatus.Confirmed ? "Da completare" : "-"))</td><td>@person.Stay?.Days</td><td>@person.Stay?.LastDay.ToString("dd/MM/yyyy")</td><td>@person.Stay?.Nights</td> }</tr>
 }
 </tbody></table></div>
 <h2 class="h4">Presenze giornaliere</h2>
-@if (Model.Days.Count == 0) { <p>Nessun soggiorno confermato completo.</p> }
+@if (singleDay) { <p>Evento di un solo giorno: la presenza coincide con i confermati.</p> }
+else if (Model.Days.Count == 0) { <p>Nessun soggiorno confermato completo.</p> }
 else
 {
     <div class="table-responsive" role="region" aria-label="Presenze giornaliere, tabella scorrevole" tabindex="0"><table class="table"><thead><tr><th scope="col">Giorno</th><th scope="col">Persone</th></tr></thead><tbody>

@@ -35,6 +35,23 @@ public sealed partial class WhatsAppService
         }, ct);
     }
 
+    /// <summary>
+    /// Con le date fisse un confermato senza soggiorno salvato e' comunque presente per i giorni dell'evento:
+    /// restituisce i soggiorni impliciti (non persistiti) da affiancare a quelli esistenti. Vuoto se le date si chiedono.
+    /// </summary>
+    private async Task<Dictionary<Guid, AttendanceStay>> WithImplicitStaysAsync(Guid eventId, IEnumerable<Guid> confirmed,
+        Dictionary<Guid, AttendanceStay> stays, CancellationToken ct)
+    {
+        if (await AttendanceSettingsAsync(eventId, ct) is not { AskStayDates: false } settings) return stays;
+        var ev = await store.EventAsync(eventId, ct) ?? throw new LocalAccessException();
+        var eventDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(ev.StartsAtUtc, TimeZoneInfo.FindSystemTimeZoneById(ev.TimeZoneId)));
+        foreach (var id in confirmed.Where(x => !stays.ContainsKey(x)).ToArray())
+        {
+            var stay = new AttendanceStay(eventId, id); stay.Set(eventDate, settings.EventDays); stays[id] = stay;
+        }
+        return stays;
+    }
+
     /// <summary>Totali per risposta delle domande attive, tra le persone indicate (solo conteggi, nessun nome).</summary>
     private async Task<string> AttendanceQuestionTotalsAsync(Guid eventId, IReadOnlySet<Guid> people, CancellationToken ct)
     {

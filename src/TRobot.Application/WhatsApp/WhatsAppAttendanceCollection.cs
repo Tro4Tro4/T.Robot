@@ -61,7 +61,7 @@ public sealed partial class WhatsAppService
         var people = await store.ParticipationsAsync(eventId, ct);
         var stays = await store.ListAsync<AttendanceStay>(eventId, ct);
         if (!people.Any(p => p.Status is ParticipationStatus.NoResponse or ParticipationStatus.Undecided
-            || p.Status == ParticipationStatus.Confirmed && !stays.Any(s => s.Id == p.PersonId)))
+            || !fixedStay && p.Status == ParticipationStatus.Confirmed && !stays.Any(s => s.Id == p.PersonId)))
             throw new LocalValidationException("Non ci sono risposte o soggiorni da completare.");
         return await DraftAsync(actorId, eventId, operationId, fixedStay ? AttendanceFixedReminderBody : AttendanceReminderBody, ct);
     }
