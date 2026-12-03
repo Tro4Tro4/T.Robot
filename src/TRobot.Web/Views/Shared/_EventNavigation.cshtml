@@ -36,6 +36,7 @@
     <span class="event-nav-label">Gestisci</span>
     <div class="event-nav-links">
     <a asp-controller="Accounting" aria-current="@Current("Accounting")" asp-action="Index" asp-route-eventId="@Model">Contabilità</a>
+    <a asp-controller="AccommodationCosts" aria-current="@Current("AccommodationCosts")" asp-action="Index" asp-route-eventId="@Model">Costi alloggio</a>
     <a asp-controller="History" aria-current="@Current("History")" asp-action="Index" asp-route-eventId="@Model">Storico</a>
     </div></div>
     <details class="event-nav-other" open="@(new[] { "Tasks", "Menu", "Polls", "Games" }.Contains(currentController, StringComparer.OrdinalIgnoreCase))">

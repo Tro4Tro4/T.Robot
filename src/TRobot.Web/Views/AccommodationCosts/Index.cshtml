@@ -1,0 +1,51 @@
+@model TRobot.Application.Lodging.AccommodationCostOverview
+@using TRobot.Web.Models
+@{ ViewData["Title"] = "Costi alloggio"; }
+<h1>Costi alloggio - @Model.EventName</h1>
+<partial name="_EventNavigation" model="Model.EventId" />
+<p>Quadro riservato agli organizzatori, solo EUR. Il costo di ogni confermato dipende dalle sue notti (arrivo e ultimo giorno inclusi, notti = giorni meno uno): si applica la tariffa per quel numero di notti, ridotta per i bambini dei nuclei attivi. Gli importi individuali restano su questo sito e non vengono pubblicati nel gruppo. Nessun trasferimento di denaro: i pagamenti si registrano nella Contabilità.</p>
+
+<section class="card card-body mb-4" aria-labelledby="rates-title">
+    <h2 id="rates-title" class="h4">Tariffe a persona adulta</h2>
+    @if (Model.Rates.Count == 0) { <p>Nessuna tariffa impostata.</p> }
+    else
+    {
+        <div class="table-responsive" role="region" aria-label="Tariffe per numero di notti" tabindex="0"><table class="table"><thead><tr><th scope="col">Notti</th><th scope="col">Importo EUR</th></tr></thead><tbody>
+        @foreach (var rate in Model.Rates) { <tr><td>@rate.Nights</td><td>@AccountingInput.Money(rate.Amount)</td></tr> }
+        </tbody></table></div>
+    }
+    <form asp-action="SaveRate" method="post">
+        <input type="hidden" name="EventId" value="@Model.EventId" />
+        <label for="rate-nights" class="form-label">Numero di notti</label>
+        <input id="rate-nights" class="form-control mb-2" type="number" min="1" max="30" name="Nights" required />
+        <label for="rate-amount" class="form-label">Importo EUR a persona adulta (punto o virgola, senza migliaia)</label>
+        <input id="rate-amount" class="form-control mb-2" name="Amount" inputmode="decimal" maxlength="20" required />
+        <p class="form-text">Se esiste già una tariffa per quelle notti, l'importo viene aggiornato.</p>
+        <div class="form-check mb-2"><input id="rate-confirm" class="form-check-input" type="checkbox" name="Confirmed" value="true" required /><label for="rate-confirm" class="form-check-label">Confermo la tariffa</label></div>
+        <button class="btn btn-primary" type="submit">Salva tariffa</button>
+    </form>
+</section>
+
+<section class="card card-body mb-4" aria-labelledby="child-title">
+    <h2 id="child-title" class="h4">Bambini</h2>
+    <form asp-action="SetChildPercent" method="post">
+        <input type="hidden" name="EventId" value="@Model.EventId" />
+        <input type="hidden" name="Revision" value="@Model.SettingsRevision" />
+        <label for="child-percent" class="form-label">Percentuale della tariffa dovuta per un bambino</label>
+        <input id="child-percent" class="form-control mb-2" type="number" min="0" max="100" name="ChildPercent" value="@Model.ChildPercent" required />
+        <div class="form-check mb-2"><input id="child-confirm" class="form-check-input" type="checkbox" name="Confirmed" value="true" required /><label for="child-confirm" class="form-check-label">Confermo la percentuale</label></div>
+        <button class="btn btn-primary" type="submit">Salva percentuale</button>
+    </form>
+</section>
+
+<h2 class="h4">Costo per partecipante</h2>
+<p>Totale: <strong id="accommodation-total">@AccountingInput.Money(Model.Total)</strong> EUR. @if (Model.WithoutCost > 0) { <span>Senza costo calcolato: @Model.WithoutCost (vedi la colonna Note).</span> }</p>
+<div class="table-responsive" role="region" aria-label="Costo dell'alloggio per partecipante" tabindex="0"><table class="table">
+<thead><tr><th scope="col">Persona</th><th scope="col">Tipo</th><th scope="col">Notti</th><th scope="col">Tariffa EUR</th><th scope="col">Costo EUR</th><th scope="col">Note</th></tr></thead>
+<tbody>
+@foreach (var line in Model.Lines)
+{
+    <tr data-person-id="@line.PersonId"><td>@line.Name</td><td>@(line.IsChild ? "Bambino" : "Adulto")</td><td>@line.Nights</td>
+    <td>@(line.Rate is { } rate ? AccountingInput.Money(rate) : "-")</td><td>@(line.Cost is { } cost ? AccountingInput.Money(cost) : "-")</td><td>@line.Note</td></tr>
+}
+</tbody></table></div>
