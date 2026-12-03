@@ -95,6 +95,45 @@ public sealed class OrganizerAccountStore(TRobotDbContext db, UserManager<Organi
         return true;
     }, ct);
 
+    public Task<bool> SetAdministratorAsync(Guid actorId, Guid personId, bool administrator, CancellationToken ct) => InTransactionAsync(async () =>
+    {
+        if (!await IsAdministratorAsync(actorId, ct)) throw new AccountAccessException();
+        var user = await db.Users.SingleOrDefaultAsync(x => x.PersonId == personId, ct)
+            ?? throw new AccountValidationException("Account non trovato.");
+        if (user.IsSystemAdministrator == administrator) return false;
+        if (administrator)
+        {
+            if (!user.IsEnabled) throw new AccountValidationException("Riattiva l'account prima di renderlo amministratore globale.");
+        }
+        else
+        {
+            if (user.PersonId == actorId) throw new AccountValidationException("Non puoi togliere il ruolo a te stesso: chiedilo a un altro amministratore globale.");
+            if (!await db.Users.AnyAsync(x => x.PersonId != personId && x.IsSystemAdministrator && x.IsEnabled, ct))
+                throw new AccountValidationException("Deve restare almeno un amministratore globale attivo.");
+        }
+        user.IsSystemAdministrator = administrator;
+        Ensure(await users.UpdateSecurityStampAsync(user));
+        db.AccountAudits.Add(new(personId, actorId, administrator ? "AdministratorGranted" : "AdministratorRevoked", clock.GetUtcNow().UtcDateTime));
+        await db.SaveChangesAsync(ct);
+        return true;
+    }, ct);
+
+    public Task ResetPasswordAsync(Guid actorId, Guid personId, string newPassword, CancellationToken ct) => InTransactionAsync(async () =>
+    {
+        if (!await IsAdministratorAsync(actorId, ct)) throw new AccountAccessException();
+        var user = await db.Users.SingleOrDefaultAsync(x => x.PersonId == personId, ct)
+            ?? throw new AccountValidationException("Account non trovato.");
+        if (user.PersonId == actorId) throw new AccountValidationException("Per la tua password usa Cambia password.");
+        if (user.IsSystemAdministrator) throw new AccountValidationException("La password di un altro amministratore globale non può essere reimpostata da qui.");
+        // Le due operazioni stanno nella stessa transazione: se la nuova password non rispetta le regole, la vecchia resta.
+        if (await users.HasPasswordAsync(user)) Ensure(await users.RemovePasswordAsync(user));
+        Ensure(await users.AddPasswordAsync(user, newPassword));
+        Ensure(await users.SetLockoutEndDateAsync(user, null));
+        Ensure(await users.ResetAccessFailedCountAsync(user));
+        db.AccountAudits.Add(new(personId, actorId, "PasswordReset", clock.GetUtcNow().UtcDateTime));
+        await db.SaveChangesAsync(ct);
+    }, ct);
+
     private static OrganizerUser NewUser(Guid personId, string userName, bool administrator) => new()
     {
         Id = Guid.NewGuid(), PersonId = personId, UserName = userName,

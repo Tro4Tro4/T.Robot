@@ -21,7 +21,7 @@ internal sealed class AccountAuditConfiguration : IEntityTypeConfiguration<Accou
         builder.ToTable("AccountAudits", table =>
         {
             table.HasCheckConstraint("CK_AccountAudits_Action",
-                "Action IN ('AdministratorInitialized', 'OrganizerCreated', 'PasswordChanged', 'EventGranted', 'EventRevoked', 'AccountEnabled', 'AccountDisabled')");
+                "Action IN ('AdministratorInitialized', 'OrganizerCreated', 'PasswordChanged', 'EventGranted', 'EventRevoked', 'AccountEnabled', 'AccountDisabled', 'AdministratorGranted', 'AdministratorRevoked', 'PasswordReset')");
             table.HasCheckConstraint("CK_AccountAudits_Event",
                 "Action NOT IN ('EventGranted', 'EventRevoked') OR EventId IS NOT NULL");
         });

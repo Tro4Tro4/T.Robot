@@ -24,6 +24,8 @@ public interface IOrganizerAccountStore
     Task ChangePasswordAsync(Guid actorId, string currentPassword, string newPassword, CancellationToken ct);
     Task<bool> SetAssignmentAsync(Guid actorId, Guid personId, Guid eventId, bool active, CancellationToken ct);
     Task<bool> SetEnabledAsync(Guid actorId, Guid personId, bool enabled, CancellationToken ct);
+    Task<bool> SetAdministratorAsync(Guid actorId, Guid personId, bool administrator, CancellationToken ct);
+    Task ResetPasswordAsync(Guid actorId, Guid personId, string newPassword, CancellationToken ct);
 }
 
 public sealed class AccountService(IOrganizerAccountStore store)
@@ -70,6 +72,24 @@ public sealed class AccountService(IOrganizerAccountStore store)
         if (personId == Guid.Empty) throw new AccountValidationException("Seleziona un account valido.");
         if (!enabled && !confirmed) throw new AccountValidationException("Conferma esplicitamente la disabilitazione dell'account.");
         return await store.SetEnabledAsync(actorId, personId, enabled, ct);
+    }
+
+    /// <summary>Assegna o toglie il ruolo di amministratore globale a un account esistente.</summary>
+    public async Task<bool> SetAdministratorAsync(Guid actorId, Guid personId, bool administrator, bool confirmed, CancellationToken ct = default)
+    {
+        await AuthorizeAsync(actorId, ct);
+        if (personId == Guid.Empty) throw new AccountValidationException("Seleziona un account valido.");
+        if (!confirmed) throw new AccountValidationException("Conferma esplicitamente la modifica del ruolo di amministratore globale.");
+        return await store.SetAdministratorAsync(actorId, personId, administrator, ct);
+    }
+
+    /// <summary>Imposta una nuova password per un altro organizzatore; le sessioni di quell'account vengono invalidate.</summary>
+    public async Task ResetPasswordAsync(Guid actorId, Guid personId, string newPassword, bool confirmed, CancellationToken ct = default)
+    {
+        await AuthorizeAsync(actorId, ct);
+        if (personId == Guid.Empty) throw new AccountValidationException("Seleziona un account valido.");
+        if (!confirmed) throw new AccountValidationException("Conferma esplicitamente il cambio password dell'account.");
+        await store.ResetPasswordAsync(actorId, personId, Password(newPassword), ct);
     }
 
     private async Task AuthorizeAsync(Guid actorId, CancellationToken ct)

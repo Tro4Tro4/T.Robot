@@ -48,6 +48,16 @@ public sealed class OrganizersController(AccountService accounts) : Controller
         () => accounts.SetEnabledAsync(ActorId, input.PersonId, input.Enabled!.Value, input.Confirmed, ct),
         "Accesso all'account aggiornato.", ct);
 
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> SetAdministrator(AdministratorInput input, CancellationToken ct) => ApplyAsync(
+        () => accounts.SetAdministratorAsync(ActorId, input.PersonId, input.Administrator!.Value, input.Confirmed, ct),
+        "Ruolo di amministratore globale aggiornato.", ct);
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> ResetPassword(ResetPasswordInput input, CancellationToken ct) => ApplyAsync(
+        async () => { await accounts.ResetPasswordAsync(ActorId, input.PersonId, input.NewPassword, input.Confirmed, ct); return true; },
+        "Password dell'organizzatore aggiornata. Le sue sessioni aperte sono state chiuse: comunicagli la nuova password in modo riservato.", ct);
+
     private async Task<IActionResult> ApplyAsync(Func<Task<bool>> action, string message, CancellationToken ct)
     {
         try

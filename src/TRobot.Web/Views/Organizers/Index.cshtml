@@ -1,5 +1,9 @@
 @model AccountsViewModel
-@{ ViewData["Title"] = "Organizzatori"; }
+@using TRobot.Application.Accounts
+@{
+    ViewData["Title"] = "Organizzatori";
+    var currentPersonId = User.FindFirst(AccountClaims.PersonId)?.Value;
+}
 <h1>Organizzatori</h1>
 @if (TempData["AccountNotice"] is string notice)
 {
@@ -13,7 +17,22 @@
     {
         <tr>
             <td>@account.UserName</td><td>@account.DisplayName</td>
-            <td>@(account.SystemAdministrator ? "Amministratore globale" : "Organizzatore")</td>
+            <td>
+                <p>@(account.SystemAdministrator ? "Amministratore globale" : "Organizzatore")</p>
+                @if (account.SystemAdministrator && account.PersonId.ToString() == currentPersonId)
+                {
+                    <p class="form-text">Sei tu: per togliere il ruolo serve un altro amministratore globale.</p>
+                }
+                else if (account.SystemAdministrator || account.IsEnabled)
+                {
+                    <form asp-action="SetAdministrator" method="post">
+                        <input type="hidden" name="PersonId" value="@account.PersonId" />
+                        <input type="hidden" name="Administrator" value="@(account.SystemAdministrator ? "false" : "true")" />
+                        <label><input type="checkbox" name="Confirmed" value="true" required /> @(account.SystemAdministrator ? "Confermo la rimozione del ruolo di amministratore globale" : "Confermo che diventa amministratore globale (accesso a tutti gli eventi e a questa pagina)")</label>
+                        <button class="btn btn-outline-secondary btn-sm" type="submit">@(account.SystemAdministrator ? "Togli ruolo amministratore" : "Rendi amministratore globale")</button>
+                    </form>
+                }
+            </td>
             <td>
                 <p>@(account.IsEnabled ? "Attivo" : "Disabilitato")</p>
                 @if (!account.SystemAdministrator)
@@ -30,6 +49,26 @@
                 }
             </td>
         </tr>
+        @if (!account.SystemAdministrator)
+        {
+            <tr>
+                <td colspan="4">
+                    <details>
+                        <summary class="fw-semibold">Cambia la password di @account.UserName</summary>
+                        <form asp-action="ResetPassword" method="post" class="col-lg-6 mt-2">
+                            <input type="hidden" name="PersonId" value="@account.PersonId" />
+                            <label for="reset-@account.PersonId" class="form-label">Nuova password</label>
+                            <input id="reset-@account.PersonId" name="NewPassword" type="password" autocomplete="new-password" class="form-control mb-2" required minlength="12" maxlength="128" />
+                            <label for="reset-confirm-@account.PersonId" class="form-label">Ripeti la nuova password</label>
+                            <input id="reset-confirm-@account.PersonId" name="ConfirmPassword" type="password" autocomplete="new-password" class="form-control mb-2" required maxlength="128" />
+                            <p class="form-text">Almeno 12 caratteri, con maiuscole, minuscole, cifre e simboli. Le sessioni aperte dell'account vengono chiuse e il blocco per tentativi errati viene azzerato. Comunica la password in modo riservato.</p>
+                            <label><input type="checkbox" name="Confirmed" value="true" required /> Confermo il cambio password di @account.UserName</label>
+                            <button class="btn btn-outline-primary btn-sm" type="submit">Imposta nuova password</button>
+                        </form>
+                    </details>
+                </td>
+            </tr>
+        }
         <tr>
             <td colspan="4">
                 <p class="fw-semibold">Eventi assegnati a @account.UserName</p>

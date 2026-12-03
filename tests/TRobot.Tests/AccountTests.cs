@@ -187,6 +187,83 @@ public sealed class AccountTests
         Assert.Null((await db.AccountAudits.SingleAsync()).ActorId);
     }
 
+    private const string ResetPassword = "Synthetic-Reset-Password3!";
+
+    [Fact]
+    public async Task AdministratorRoleIsGrantedAndRevokedOnlyByAnAdministratorWithGuards()
+    {
+        await using var factory = new LocalWebFactory();
+        using var unusedClient = Client(factory);
+        using var scope = factory.Services.CreateScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
+        var db = scope.ServiceProvider.GetRequiredService<TRobotDbContext>();
+        var admin = factory.OrganizerPersonId;
+        await accounts.CreateAsync(admin, factory.EventId, SecondUser, "Secondo", SecondPassword);
+        var second = (await db.Users.SingleAsync(x => x.UserName == SecondUser)).PersonId;
+        await Assert.ThrowsAsync<AccountAccessException>(() => accounts.SetAdministratorAsync(second, second, true, true));
+        await Assert.ThrowsAsync<AccountValidationException>(() => accounts.SetAdministratorAsync(admin, second, true, false));
+        await Assert.ThrowsAsync<AccountValidationException>(() => accounts.SetAdministratorAsync(admin, Guid.NewGuid(), true, true));
+        await accounts.SetEnabledAsync(admin, second, false, true);
+        await Assert.ThrowsAsync<AccountValidationException>(() => accounts.SetAdministratorAsync(admin, second, true, true));
+        await accounts.SetEnabledAsync(admin, second, true, true);
+        Assert.True(await accounts.SetAdministratorAsync(admin, second, true, true));
+        Assert.False(await accounts.SetAdministratorAsync(admin, second, true, true));
+        Assert.NotNull(await accounts.GetDirectoryAsync(second));
+        await Assert.ThrowsAsync<AccountValidationException>(() => accounts.SetAdministratorAsync(admin, admin, false, true));
+        Assert.True(await accounts.SetAdministratorAsync(second, admin, false, true));
+        await Assert.ThrowsAsync<AccountAccessException>(() => accounts.GetDirectoryAsync(admin));
+        await Assert.ThrowsAsync<AccountValidationException>(() => accounts.SetAdministratorAsync(second, second, false, true));
+        Assert.Equal(new[] { "AdministratorGranted", "AdministratorRevoked" },
+            (await db.AccountAudits.Where(x => x.Action.StartsWith("Administrator")).OrderBy(x => x.OccurredAtUtc).Select(x => x.Action).ToListAsync()));
+    }
+
+    [Fact]
+    public async Task AdministratorResetsAnotherOrganizerPasswordAndRevokesTheirSessionsAndLockout()
+    {
+        await using var factory = new LocalWebFactory();
+        using var admin = Client(factory);
+        await Login(admin, LocalWebFactory.UserName, LocalWebFactory.Password);
+        using var scope = factory.Services.CreateScope();
+        var accounts = scope.ServiceProvider.GetRequiredService<AccountService>();
+        var db = scope.ServiceProvider.GetRequiredService<TRobotDbContext>();
+        var adminId = factory.OrganizerPersonId;
+        await accounts.CreateAsync(adminId, factory.EventId, SecondUser, "Secondo", SecondPassword);
+        var second = (await db.Users.SingleAsync(x => x.UserName == SecondUser)).PersonId;
+        using var secondSession = Client(factory);
+        await Login(secondSession, SecondUser, SecondPassword);
+        Assert.Equal(HttpStatusCode.OK, (await secondSession.GetAsync("/")).StatusCode);
+        await Assert.ThrowsAsync<AccountAccessException>(() => accounts.ResetPasswordAsync(second, adminId, ResetPassword, true));
+        await Assert.ThrowsAsync<AccountValidationException>(() => accounts.ResetPasswordAsync(adminId, second, ResetPassword, false));
+        await Assert.ThrowsAsync<AccountValidationException>(() => accounts.ResetPasswordAsync(adminId, second, "weak", true));
+        await Assert.ThrowsAsync<AccountValidationException>(() => accounts.ResetPasswordAsync(adminId, adminId, ResetPassword, true));
+        using (var stillValid = Client(factory)) await Login(stillValid, SecondUser, SecondPassword);
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<OrganizerUser>>();
+        var signIn = scope.ServiceProvider.GetRequiredService<SignInManager<OrganizerUser>>();
+        var user = (await users.FindByNameAsync(SecondUser))!;
+        for (var i = 0; i < 5; i++) await signIn.CheckPasswordSignInAsync(user, "Wrong-password1!", lockoutOnFailure: true);
+        Assert.True(await users.IsLockedOutAsync(user));
+        var page = await admin.GetStringAsync("/Organizers");
+        Assert.Contains("Cambia la password di " + SecondUser, page); Assert.Contains("SetAdministrator", page);
+        var token = Token(page);
+        var form = new (string, string)[] { ("PersonId", second.ToString()), ("NewPassword", ResetPassword), ("ConfirmPassword", ResetPassword), ("Confirmed", "true") };
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsync("/Organizers/ResetPassword", Form(form))).StatusCode);
+        var done = await admin.PostAsync("/Organizers/ResetPassword", Form(form.Append(("__RequestVerificationToken", token)).ToArray()));
+        Assert.Equal(HttpStatusCode.Redirect, done.StatusCode);
+        var after = await admin.GetStringAsync("/Organizers");
+        Assert.Contains("organizzatore aggiornata", after); Assert.DoesNotContain(ResetPassword, after);
+        var revoked = await secondSession.GetAsync("/");
+        Assert.Equal(HttpStatusCode.Redirect, revoked.StatusCode); Assert.Contains("/Access/Login", revoked.Headers.Location!.ToString());
+        using var oldPassword = Client(factory);
+        var loginToken = Token(await oldPassword.GetStringAsync("/Access/Login"));
+        Assert.Equal(HttpStatusCode.OK, (await oldPassword.PostAsync("/Access/Login", Form(("UserName", SecondUser), ("Password", SecondPassword), ("__RequestVerificationToken", loginToken)))).StatusCode);
+        using var fresh = Client(factory);
+        await Login(fresh, SecondUser, ResetPassword);
+        var audit = await db.AccountAudits.SingleAsync(x => x.Action == "PasswordReset");
+        Assert.Equal(adminId, audit.ActorId); Assert.Equal(second, audit.PersonId);
+        var forged = await fresh.PostAsync("/Organizers/ResetPassword", Form(form.Append(("__RequestVerificationToken", Token(await fresh.GetStringAsync("/Access/ChangePassword")))).ToArray()));
+        Assert.Equal(HttpStatusCode.Redirect, forged.StatusCode); Assert.Contains("/Access/Denied", forged.Headers.Location!.ToString());
+    }
+
     private static HttpClient Client(LocalWebFactory factory) => factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
     private static async Task Login(HttpClient client, string username, string password)
     {

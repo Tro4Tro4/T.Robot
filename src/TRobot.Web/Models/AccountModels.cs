@@ -28,6 +28,21 @@ public sealed class AccountEnabledInput
     public bool Confirmed { get; set; }
 }
 
+public sealed class AdministratorInput
+{
+    [Required] public Guid PersonId { get; set; }
+    [Required] public bool? Administrator { get; set; }
+    public bool Confirmed { get; set; }
+}
+
+public sealed class ResetPasswordInput
+{
+    [Required] public Guid PersonId { get; set; }
+    [Required, StringLength(128, MinimumLength = 12), DataType(DataType.Password)] public string NewPassword { get; set; } = "";
+    [Required, Compare(nameof(NewPassword)), DataType(DataType.Password)] public string ConfirmPassword { get; set; } = "";
+    public bool Confirmed { get; set; }
+}
+
 public sealed class ChangePasswordInput
 {
     [Required, StringLength(128), DataType(DataType.Password)] public string CurrentPassword { get; set; } = "";

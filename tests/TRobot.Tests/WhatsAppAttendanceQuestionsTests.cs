@@ -190,11 +190,13 @@ public sealed partial class WhatsAppIntegrationTests
         await Assert.ThrowsAsync<LocalValidationException>(() => service.CompleteFixedStaysAsync(f.OrganizerPersonId, f.EventId, true));
         await service.SetAttendanceStayModeAsync(f.OrganizerPersonId, f.EventId, false, 3, 0, true);
         await Assert.ThrowsAsync<LocalValidationException>(() => service.CompleteFixedStaysAsync(f.OrganizerPersonId, f.EventId, false));
-        await Assert.ThrowsAnyAsync<Exception>(() => service.CompleteFixedStaysAsync(Guid.NewGuid(), f.EventId, true));
+        await Assert.ThrowsAsync<LocalAccessException>(() => service.CompleteFixedStaysAsync(Guid.NewGuid(), f.EventId, true));
         Assert.Equal(1, await service.CompleteFixedStaysAsync(f.OrganizerPersonId, f.EventId, true));
         var stay = await db.Set<AttendanceStay>().SingleAsync();
         Assert.Equal(sender, stay.Id); Assert.Equal(3, stay.Days); Assert.Equal(new DateOnly(2030, 12, 30), stay.Arrival);
-        Assert.Single(await db.Set<AttendanceStayChange>().ToListAsync());
+        var change = await db.Set<AttendanceStayChange>().SingleAsync();
+        Assert.Equal(f.OrganizerPersonId, change.ActorId); Assert.Equal(f.OrganizerPersonId, change.SenderId); Assert.Equal(sender, change.PersonId);
+        Assert.Null(change.PreviousArrival); Assert.Equal(ParticipationStatus.Confirmed, change.PreviousStatus);
         Assert.Equal(0, await service.CompleteFixedStaysAsync(f.OrganizerPersonId, f.EventId, true));
         Assert.Single(await db.Set<AttendanceStay>().ToListAsync()); Assert.Single(await db.Set<AttendanceStayChange>().ToListAsync());
     }

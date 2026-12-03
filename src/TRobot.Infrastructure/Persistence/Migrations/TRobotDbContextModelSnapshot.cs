@@ -112,7 +112,7 @@ namespace TRobot.Infrastructure.Persistence.Migrations
 
                     b.ToTable("AccountAudits", null, t =>
                         {
-                            t.HasCheckConstraint("CK_AccountAudits_Action", "Action IN ('AdministratorInitialized', 'OrganizerCreated', 'PasswordChanged', 'EventGranted', 'EventRevoked', 'AccountEnabled', 'AccountDisabled')");
+                            t.HasCheckConstraint("CK_AccountAudits_Action", "Action IN ('AdministratorInitialized', 'OrganizerCreated', 'PasswordChanged', 'EventGranted', 'EventRevoked', 'AccountEnabled', 'AccountDisabled', 'AdministratorGranted', 'AdministratorRevoked', 'PasswordReset')");
 
                             t.HasCheckConstraint("CK_AccountAudits_Event", "Action NOT IN ('EventGranted', 'EventRevoked') OR EventId IS NOT NULL");
                         });
