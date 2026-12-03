@@ -50,10 +50,17 @@ public sealed partial class WhatsAppService
             return "ℹ️ Prima conferma la tua presenza con !presenza si. Poi raccogliamo le date!";
         var dialogue = await store.FindAsync<AttendanceDialogue>(connection.EventId, participant.PersonId, ct);
         if (dialogue is null) { dialogue = new(connection.EventId, participant.PersonId); store.Add(dialogue); }
-        if (await AttendanceSettingsAsync(connection.EventId, ct) is { AskStayDates: false })
+        if (await AttendanceSettingsAsync(connection.EventId, ct) is { AskStayDates: false } fixedSettings)
         {
-            // Le date seguono l'evento: si possono solo rivedere le risposte alle domande aggiuntive.
             dialogue.Start(connection.ActorId!.Value, connection.GroupId!, connection.Revision, now);
+            if (await store.FindAsync<AttendanceStay>(connection.EventId, participant.PersonId, ct) is null)
+            {
+                // Presenza confermata senza soggiorno (per esempio ricostruita): lo completa con le date dell'evento.
+                var ownName = (await store.ParticipantsAsync(connection.EventId, ct)).Single(x => x.Id == participant.PersonId).Name;
+                return await WithAttendanceDeadlineAsync(connection.EventId,
+                    await StartFixedStayAsync(connection, participant, dialogue, fixedSettings, ownName, now, ct), ct);
+            }
+            // Le date seguono l'evento: si possono solo rivedere le risposte alle domande aggiuntive.
             var again = await AdvanceAttendanceQuestionAsync(connection.EventId, dialogue, null,
                 "✏️ Le date seguono l'evento: puoi rivedere solo le risposte aggiuntive. Hai 15 minuti.", ct);
             return dialogue.Step == AttendanceDialogueStep.Closed

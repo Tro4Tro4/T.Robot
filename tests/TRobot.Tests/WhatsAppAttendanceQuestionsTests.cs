@@ -138,4 +138,64 @@ public sealed partial class WhatsAppIntegrationTests
         var question = Assert.Single(overview.Questions!);
         Assert.Single(question.Options[0].People); Assert.Empty(question.Options[1].People);
     }
+
+    [Fact]
+    public async Task SummaryShowsTotalsPerAnswerWithoutNamesOnTheFirstPageOnly()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); await Activate(p, f, service); await SetStayEvent(p, f);
+        await service.SetAttendanceStayModeAsync(f.OrganizerPersonId, f.EventId, false, 1, 0, true);
+        await AddHikeQuestion(service, f);
+        var before = await service.IncomingAsync(Incoming("!riepilogo", "sum-before"));
+        Assert.Contains("Come sali alla baita?", before.ReplyText); Assert.Contains("• A piedi: 0", before.ReplyText);
+        await service.IncomingAsync(Incoming("!presenza si", "sum-start")); await service.IncomingAsync(Incoming("2", "sum-answer"));
+        var after = await service.IncomingAsync(Incoming("!riepilogo", "sum-after"));
+        Assert.Contains("• Con il gatto delle nevi: 1", after.ReplyText); Assert.Contains("• A piedi: 0", after.ReplyText);
+        Assert.DoesNotContain("• Senza risposta", after.ReplyText);
+    }
+
+    [Fact]
+    public async Task SummaryWithoutActiveQuestionsHasNoQuestionBlock()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); await Activate(p, f, service); await SetStayEvent(p, f);
+        await service.SetAttendanceStayModeAsync(f.OrganizerPersonId, f.EventId, false, 1, 0, true);
+        var question = await AddHikeQuestion(service, f);
+        await service.SetAttendanceQuestionActiveAsync(f.OrganizerPersonId, f.EventId, question, false, 0, true);
+        Assert.DoesNotContain("Come sali alla baita?", (await service.IncomingAsync(Incoming("!riepilogo", "sum-off"))).ReplyText);
+    }
+
+    [Fact]
+    public async Task EditInFixedModeCompletesAMissingStayWithTheEventDates()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); var sender = await Activate(p, f, service); await SetStayEvent(p, f);
+        await service.SetAttendanceStayModeAsync(f.OrganizerPersonId, f.EventId, false, 2, 0, true);
+        var db = p.GetRequiredService<TRobotDbContext>();
+        var participant = await db.EventParticipants.SingleAsync(); participant.ChangeStatus(ParticipationStatus.Confirmed, Now); await db.SaveChangesAsync();
+        Assert.Empty(await db.Set<AttendanceStay>().ToListAsync());
+        var reply = await service.IncomingAsync(Incoming("!presenza modifica", "fix-edit"));
+        Assert.Contains("ci sei", reply.ReplyText);
+        var stay = await db.Set<AttendanceStay>().SingleAsync();
+        Assert.Equal(sender, stay.Id); Assert.Equal(2, stay.Days); Assert.Equal(new DateOnly(2030, 12, 30), stay.Arrival);
+    }
+
+    [Fact]
+    public async Task OrganizerCompletesMissingStaysOnlyInFixedModeAndKeepsExistingOnes()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); var sender = await Activate(p, f, service); await SetStayEvent(p, f);
+        var db = p.GetRequiredService<TRobotDbContext>();
+        var participant = await db.EventParticipants.SingleAsync(); participant.ChangeStatus(ParticipationStatus.Confirmed, Now); await db.SaveChangesAsync();
+        await Assert.ThrowsAsync<LocalValidationException>(() => service.CompleteFixedStaysAsync(f.OrganizerPersonId, f.EventId, true));
+        await service.SetAttendanceStayModeAsync(f.OrganizerPersonId, f.EventId, false, 3, 0, true);
+        await Assert.ThrowsAsync<LocalValidationException>(() => service.CompleteFixedStaysAsync(f.OrganizerPersonId, f.EventId, false));
+        await Assert.ThrowsAnyAsync<Exception>(() => service.CompleteFixedStaysAsync(Guid.NewGuid(), f.EventId, true));
+        Assert.Equal(1, await service.CompleteFixedStaysAsync(f.OrganizerPersonId, f.EventId, true));
+        var stay = await db.Set<AttendanceStay>().SingleAsync();
+        Assert.Equal(sender, stay.Id); Assert.Equal(3, stay.Days); Assert.Equal(new DateOnly(2030, 12, 30), stay.Arrival);
+        Assert.Single(await db.Set<AttendanceStayChange>().ToListAsync());
+        Assert.Equal(0, await service.CompleteFixedStaysAsync(f.OrganizerPersonId, f.EventId, true));
+        Assert.Single(await db.Set<AttendanceStay>().ToListAsync()); Assert.Single(await db.Set<AttendanceStayChange>().ToListAsync());
+    }
 }

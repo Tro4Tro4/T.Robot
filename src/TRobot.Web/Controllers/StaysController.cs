@@ -44,6 +44,14 @@ public sealed class StaysController(WhatsAppService service) : LocalControllerBa
     });
 
     [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> CompleteFixedStays(AttendanceCompleteFixedStaysInput input, CancellationToken ct) => ExecuteAsync(async () =>
+    {
+        if (!ModelState.IsValid) return BadRequest();
+        await service.CompleteFixedStaysAsync(ActorId, input.EventId, input.Confirmed, ct);
+        return RedirectToAction(nameof(Index), new { input.EventId });
+    });
+
+    [HttpPost, ValidateAntiForgeryToken]
     public Task<IActionResult> Reminder(AttendanceReminderInput input, CancellationToken ct) => ExecuteAsync(async () =>
     {
         if (!ModelState.IsValid) return BadRequest();

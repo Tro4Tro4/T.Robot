@@ -33,14 +33,22 @@ public sealed partial class WhatsAppService
         var pages = Math.Max(1, (blocks.Length + 4) / 5);
         if (page > pages) return $"ℹ️ Pagina inesistente.\nDisponibili {Number(pages)} pagine. Riparti da:\n{summaryCommand} 1";
         var dateHeading = day.HasValue ? " · " + day.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : "";
-        var reply = $"🎉 *PRESENZE{dateHeading} · Pagina {Number(page)}/{Number(pages)}*\n\n"
+        string Compose(string questionTotals) => $"🎉 *PRESENZE{dateHeading} · Pagina {Number(page)}/{Number(pages)}*\n\n"
             + $"✅ Confermati: {Number(confirmed.Count)}\n👥 Adulti: {Number(adults)} · Bambini: {Number(children)}\n"
             + $"Fuori nucleo attivo / età non specificata: {Number(unknown)}\n"
             + $"🤔 Indecisi: {Number(people.Count(x => x.Status == ParticipationStatus.Undecided))} · Assenti: {Number(people.Count(x => x.Status == ParticipationStatus.Absent))} · Senza risposta: {Number(people.Count(x => x.Status == ParticipationStatus.NoResponse))}\n"
             + $"🧳 Confermati con soggiorno da completare: {Number(missingStays)}" + (day.HasValue ? " (esclusi dal giorno)" : "") + "\n\n"
+            + (questionTotals.Length == 0 ? "" : questionTotals + "\n\n")
             + (blocks.Length == 0 ? "Nessun nucleo con presenze confermate per ora." : string.Join("\n\n", blocks.Skip((page - 1) * 5).Take(5)))
             + (page < pages ? $"\n\n➡️ Pagina successiva:\n{summaryCommand} {Number(page + 1)}" : "")
             + "\n\nIo conto le presenze, voi contate i dolci. 🍰";
+        // Totali delle domande aggiuntive solo in prima pagina, e solo se il messaggio resta nel limite di WhatsApp.
+        var reply = Compose("");
+        if (page == 1)
+        {
+            var totals = await AttendanceQuestionTotalsAsync(eventId, confirmed, ct);
+            if (totals.Length > 0 && Compose(totals).Length <= 2000) reply = Compose(totals);
+        }
         if (reply.Length > 2000) throw new LocalValidationException("Riepilogo troppo lungo per la risposta WhatsApp.");
         return reply;
     }

@@ -74,6 +74,15 @@
 </section>
 <section class="mb-4" aria-labelledby="pending-title">
     <h2 id="pending-title" class="h4">Da completare · @Model.Pending.Count</h2>
+    @if (!Model.Collection.AskStayDates && Model.People.Any(x => x.Status == ParticipationStatus.Confirmed && x.Stay is null))
+    {
+        <form asp-action="CompleteFixedStays" method="post" class="card card-body mb-3">
+            <input type="hidden" name="EventId" value="@Model.EventId" />
+            <p class="mb-2">Le date seguono l'evento: puoi completare in un colpo solo il soggiorno dei confermati che ne sono privi (@Model.Collection.EventDays @(Model.Collection.EventDays == 1 ? "giorno" : "giorni"), dalla data dell'evento). I soggiorni già presenti non cambiano.</p>
+            <div class="form-check mb-2"><input id="complete-confirm" class="form-check-input" type="checkbox" name="Confirmed" value="true" required /><label for="complete-confirm" class="form-check-label">Confermo il completamento</label></div>
+            <button class="btn btn-primary" type="submit">Completa con le date dell'evento</button>
+        </form>
+    }
     @if (Model.Pending.Count == 0) { <p>Tutte le risposte e le date sono complete.</p> }
     else
     {

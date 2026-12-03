@@ -72,7 +72,7 @@ else
                 <label><input type="checkbox" name="Confirmed" value="true" required /> Confermo l'identità della persona selezionata.</label>
                 <button class="btn btn-primary" type="submit">Associa identità</button>
             </form>
-            <p>Identità tecniche associate: @Model.Aliases.Count(x => x.IsActive). Le persone e lo storico esistenti sono conservati.</p>
+            <p>Persone associate: @Model.Aliases.Where(x => x.IsActive).Select(x => x.PersonId).Distinct().Count(). Le persone e lo storico esistenti sono conservati.</p>
         }
         </section>
     }
