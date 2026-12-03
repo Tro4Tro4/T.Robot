@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { createBaileysTransport } from '../src/transport.js';
+import { createBaileysTransport, parseWaWebRevision, fetchWaWebVersion, resetWaWebVersionCache } from '../src/transport.js';
 
 test('Baileys adapter opts out of history, broadcasts, online status and caches; verified metadata aliases only', async () => {
   const events = new EventEmitter(); const updates = []; const batches = []; const sends = [];
@@ -64,4 +64,38 @@ test('QR completed after open/close cannot restore an obsolete QR', async () => 
   finishQr('data:image/png;base64,obsolete'); await Promise.resolve();
   assert.equal(updates.length, 1); assert.equal(updates[0].connection, 'open');
   await transport.close();
+});
+
+test('WhatsApp Web revision is parsed from the current sw.js format and invalid input is rejected', () => {
+  assert.deepEqual(parseWaWebRevision('x\\\\\\"client_revision\\\\\\":1057127479,\\\\\\"push'), [2, 3000, 1057127479]);
+  assert.deepEqual(parseWaWebRevision('"client_revision":1057127479'), [2, 3000, 1057127479]);
+  assert.equal(parseWaWebRevision('"client_revision":12'), undefined);
+  assert.equal(parseWaWebRevision('nessuna revisione'), undefined);
+  assert.equal(parseWaWebRevision(undefined), undefined);
+});
+
+test('revision fetch is cached, falls back to undefined on failures and never throws', async () => {
+  resetWaWebVersionCache(); let calls = 0; let clock = 1000;
+  const ok = async () => { calls++; return { ok: true, text: async () => '"client_revision":1057127479' }; };
+  assert.deepEqual(await fetchWaWebVersion(ok, () => clock), [2, 3000, 1057127479]);
+  assert.deepEqual(await fetchWaWebVersion(ok, () => clock + 1000), [2, 3000, 1057127479]); assert.equal(calls, 1);
+  assert.deepEqual(await fetchWaWebVersion(ok, () => clock + 11 * 60 * 1000), [2, 3000, 1057127479]); assert.equal(calls, 2);
+  resetWaWebVersionCache();
+  assert.equal(await fetchWaWebVersion(async () => ({ ok: false }), () => clock), undefined);
+  assert.equal(await fetchWaWebVersion(async () => { throw new Error('rete'); }, () => clock), undefined);
+  assert.equal(await fetchWaWebVersion(async () => ({ ok: true, text: async () => 'vuoto' }), () => clock), undefined);
+});
+
+test('transport passes the resolved revision to the socket and omits it when unavailable', async () => {
+  const build = async waVersion => {
+    let options; const events = new EventEmitter();
+    const t = await createBaileysTransport('s', { update: () => {}, messages: () => {} }, {
+      useMultiFileAuthState: async () => ({ state: { creds: {}, keys: {} }, saveCreds: async () => {} }),
+      makeCacheableSignalKeyStore: x => x, makeWASocket: input => { options = input; return { ev: events, end: async () => {} }; },
+      logger: {}, Browsers: { windows: () => [] }, DisconnectReason: { loggedOut: 401 }, qrcode: {}, waVersion });
+    await t.close(); return options;
+  };
+  assert.deepEqual((await build(async () => [2, 3000, 1057127479])).version, [2, 3000, 1057127479]);
+  assert.equal('version' in await build(async () => undefined), false);
+  assert.equal('version' in await build(undefined), false);
 });

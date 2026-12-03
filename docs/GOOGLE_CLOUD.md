@@ -6,7 +6,7 @@
 
 - Progetto `t-robot-515709`, VM `trobot`, zona `us-central1-c`, tipo `e2-micro` x86_64 (circa 1 GB di RAM), disco da 29 GB, IP pubblico `34.29.22.143`. `trobot-capodanno.duckdns.org` punta qui.
 - Firewall: `allow-trobot-web` (80/443 da ovunque), più le regole `default-*` del progetto (SSH 22, RDP 3389, ICMP, traffico interno).
-- Release attive al 27 novembre: Web `/opt/trobot/app/releases/domande-presenza-20261127-x64` (M37), gateway `/opt/trobot/gateway/releases/multi-evento-20261127d-x64` (M36). Il DB è aggiornato all'ultima migrazione, `20261127142715_AttendanceStayModeAndQuestions` (59 tabelle). Le release precedenti (`md-20261121-x64`, `m34-x64`, `multi-evento-20261127-x64`, `...b-x64`, `...c-x64`) restano sul disco, non attive.
+- Release attive al 27 novembre: Web `/opt/trobot/app/releases/domande-presenza-20261127-x64` (M37), gateway `/opt/trobot/gateway/releases/waversion-20261203-x64` (M36 con revisione WhatsApp Web dinamica, rilasciata il 3 dicembre, vedi `docs/DECISIONS.md`; la precedente `multi-evento-20261127d-x64` resta per il rollback). Il DB è aggiornato all'ultima migrazione, `20261127142715_AttendanceStayModeAndQuestions` (59 tabelle). Le release precedenti (`md-20261121-x64`, `m34-x64`, `multi-evento-20261127-x64`, `...b-x64`, `...c-x64`) restano sul disco, non attive.
 - Gli script operativi in `/opt/trobot/ops` (`backup.py`, `backup-with-gateway.sh`, `resume-gateway.py`) e le unit systemd sono gli stessi di Azure.
 
 ## Accesso amministrativo

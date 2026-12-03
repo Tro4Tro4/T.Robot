@@ -1,6 +1,37 @@
 import { join } from 'node:path';
 import { normalizeSender, validGroup } from './gateway.js';
 
+// Baileys rc14 sends the WhatsApp Web revision bundled at release time and its own
+// fetchLatestWaWebVersion regex no longer matches the current sw.js format. When the bundled
+// revision falls behind, WhatsApp closes the connection before any QR. Read the published
+// revision with a tolerant pattern; any failure falls back to the library default.
+const WA_VERSION_URL = 'https://web.whatsapp.com/sw.js';
+const WA_VERSION_TTL_MS = 10 * 60 * 1000;
+let waVersionCache = null;
+
+export function parseWaWebRevision(text) {
+  const match = typeof text === 'string' ? /client_revision\\*"\s*:\s*(\d{6,12})/.exec(text) : null;
+  const revision = match ? Number(match[1]) : NaN;
+  return Number.isSafeInteger(revision) && revision > 1000000000 ? [2, 3000, revision] : undefined;
+}
+
+export async function fetchWaWebVersion(fetchImpl = fetch, now = Date.now) {
+  if (waVersionCache && now() - waVersionCache.at < WA_VERSION_TTL_MS) return waVersionCache.version;
+  try {
+    const response = await fetchImpl(WA_VERSION_URL, {
+      method: 'GET', signal: AbortSignal.timeout(5000),
+      headers: { 'sec-fetch-site': 'none',
+        'user-agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36' }
+    });
+    if (!response.ok) return undefined;
+    const version = parseWaWebRevision(await response.text());
+    if (version) waVersionCache = { at: now(), version };
+    return version;
+  } catch { return undefined; }
+}
+
+export function resetWaWebVersionCache() { waVersionCache = null; }
+
 async function dependencies() {
   // libsignal 6 logs entire session objects through direct console calls. This isolated
   // process deliberately suppresses dependency console output before importing it.
@@ -11,13 +42,15 @@ async function dependencies() {
     import('@whiskeysockets/baileys/lib/Utils/logger.js')
   ]);
   defaultLogger.default.level = 'silent';
-  return { ...baileys, qrcode: qrcode.default, logger: pino.default({ level: 'silent' }) };
+  return { ...baileys, qrcode: qrcode.default, logger: pino.default({ level: 'silent' }), waVersion: () => fetchWaWebVersion() };
 }
 
 export async function createBaileysTransport(stateDirectory, handlers, injected) {
   const lib = injected ?? await dependencies();
   const { state, saveCreds } = await lib.useMultiFileAuthState(join(stateDirectory, 'auth'));
+  const version = await lib.waVersion?.();
   const socket = lib.makeWASocket({
+    ...(version ? { version } : {}),
     auth: { creds: state.creds, keys: lib.makeCacheableSignalKeyStore(state.keys, lib.logger) },
     logger: lib.logger,
     browser: lib.Browsers.windows('T.Robot'),
