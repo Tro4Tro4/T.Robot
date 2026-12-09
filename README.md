@@ -1,5 +1,7 @@
 # T.Robot
 
+**Stato al 9 dicembre 2026.** Nella pagina Soggiorni gli organizzatori registrano e correggono dal portale le risposte alle domande personalizzate dei partecipanti confermati ([M39](docs/MILESTONE_39.md)).
+
 **Stato al 3 dicembre 2026.** Su Google sono attive la Web M37 (`domande-presenza-20261127-x64`) e il gateway `waversion-20261203-x64`. Il repository contiene anche M38 (rubrica comune tra gli eventi WhatsApp), il ruolo amministratore con reset password, gli eventi di un solo giorno e la pagina Costi alloggio: non sono ancora rilasciati. Stato e procedura in [hosting Google](docs/GOOGLE_CLOUD.md), scelte in [decisioni](docs/DECISIONS.md).
 
 M34: **elenco curato e preferenze pasti**, rilasciati su Azure insieme al gateway. Gli organizzatori correggono, escludono e accorpano i piatti, poi aprono il voto. `!preferenze` nel gruppo avvia un dialogo privato con scelte multiple per giorno e pasto, distinte anche per i figli collegati e limitate ai soggiorni confermati. Risultati adulti/bambini/totale consultabili durante il voto; storico conservato, assenti esclusi dai conteggi correnti e risultato congelato alla chiusura. La raccolta non e stata chiusa e nessuna votazione di prova e stata creata durante il rilascio. Verifiche e utilizzo in [Milestone 34](docs/MILESTONE_34.md). Il nuovo dialogo richiede ancora collaudo manuale dal telefono dopo preparazione e apertura; nessun invio automatico di prova.

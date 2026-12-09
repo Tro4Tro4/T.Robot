@@ -44,6 +44,16 @@ public sealed class StaysController(WhatsAppService service) : LocalControllerBa
     });
 
     [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> Answer(AttendanceAnswerInput input, CancellationToken ct) => ExecuteAsync(async () =>
+    {
+        if (!ModelState.IsValid) return BadRequest();
+        var changed = await service.SaveAttendanceAnswerAsync(ActorId, input.EventId, input.PersonId, input.QuestionId,
+            input.OptionId, input.Confirmed, ct);
+        TempData["EventNotice"] = changed ? "Risposta registrata dal portale." : "Risposta gia' uguale: nessuna modifica.";
+        return RedirectToAction(nameof(Index), new { input.EventId });
+    });
+
+    [HttpPost, ValidateAntiForgeryToken]
     public Task<IActionResult> CompleteFixedStays(AttendanceCompleteFixedStaysInput input, CancellationToken ct) => ExecuteAsync(async () =>
     {
         if (!ModelState.IsValid) return BadRequest();

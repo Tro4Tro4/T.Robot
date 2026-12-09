@@ -181,6 +181,36 @@ public sealed partial class WhatsAppIntegrationTests
     }
 
     [Fact]
+    public async Task OrganizerRecordsAndCorrectsAnAnswerFromThePortal()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); var sender = await Activate(p, f, service); await SetStayEvent(p, f);
+        await service.SetAttendanceStayModeAsync(f.OrganizerPersonId, f.EventId, false, 1, 0, true);
+        var question = await AddHikeQuestion(service, f);
+        var db = p.GetRequiredService<TRobotDbContext>();
+        var options = await db.Set<AttendanceQuestionOption>().Where(x => x.QuestionId == question).OrderBy(x => x.Position).ToListAsync();
+        await Assert.ThrowsAsync<LocalValidationException>(() =>
+            service.SaveAttendanceAnswerAsync(f.OrganizerPersonId, f.EventId, sender, question, options[0].Id, true));
+        var participant = await db.EventParticipants.SingleAsync();
+        participant.ChangeStatus(ParticipationStatus.Confirmed, Now); await db.SaveChangesAsync();
+        Assert.True(await service.SaveAttendanceAnswerAsync(f.OrganizerPersonId, f.EventId, sender, question, options[1].Id, true));
+        var overview = await service.AttendanceOverviewAsync(f.OrganizerPersonId, f.EventId);
+        var saved = Assert.Single(Assert.Single(overview.Questions!).Answers);
+        Assert.Equal(sender, saved.PersonId); Assert.Equal(options[1].Id, saved.OptionId);
+        Assert.True(await service.SaveAttendanceAnswerAsync(f.OrganizerPersonId, f.EventId, sender, question, options[0].Id, true));
+        var answer = await db.Set<AttendanceAnswer>().SingleAsync();
+        Assert.Equal(options[0].Id, answer.OptionId); Assert.Equal(1, answer.Revision); Assert.Equal(f.OrganizerPersonId, answer.SenderId);
+        Assert.False(await service.SaveAttendanceAnswerAsync(f.OrganizerPersonId, f.EventId, sender, question, options[0].Id, true));
+        await Assert.ThrowsAsync<LocalValidationException>(() =>
+            service.SaveAttendanceAnswerAsync(f.OrganizerPersonId, f.EventId, sender, question, options[0].Id, false));
+        await Assert.ThrowsAsync<LocalAccessException>(() =>
+            service.SaveAttendanceAnswerAsync(Guid.NewGuid(), f.EventId, sender, question, options[0].Id, true));
+        await service.SetAttendanceQuestionActiveAsync(f.OrganizerPersonId, f.EventId, question, false, 0, true);
+        await Assert.ThrowsAsync<LocalValidationException>(() =>
+            service.SaveAttendanceAnswerAsync(f.OrganizerPersonId, f.EventId, sender, question, options[0].Id, true));
+    }
+
+    [Fact]
     public async Task OrganizerCompletesMissingStaysOnlyInFixedModeAndKeepsExistingOnes()
     {
         await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;

@@ -4,9 +4,14 @@
     ViewData["Title"] = "Soggiorni";
     // Evento di un solo giorno con date fisse (si va e si torna): il soggiorno non ha senso e non viene mostrato.
     var singleDay = !Model.Collection.AskStayDates && Model.Collection.EventDays == 1;
+    var confirmed = Model.People.Where(x => x.Status == ParticipationStatus.Confirmed).ToArray();
 }
 <h1>Soggiorni · @Model.EventName</h1>
 <partial name="_EventNavigation" model="Model.EventId" />
+@if (TempData["EventNotice"] is string notice)
+{
+    <div class="alert alert-success" role="status">@notice</div>
+}
 <p>Quadro riservato agli organizzatori. Arrivo e ultimo giorno inclusi; notti = giorni meno uno. I conteggi comprendono solo presenze confermate con soggiorno completo.</p>
 <section class="card card-body mb-4" aria-labelledby="collection-title">
     <h2 id="collection-title" class="h4">Raccolta adesioni</h2>
@@ -54,6 +59,39 @@
                         <li><strong>@option.Text</strong> · @option.People.Count@(option.People.Count > 0 ? ": " + string.Join(", ", option.People) : "")</li>
                     }
                 </ul>
+                @if (question.IsActive && confirmed.Length > 0)
+                {
+                    <div class="table-responsive" role="region" aria-label="Risposte dal portale per @question.Text, tabella scorrevole" tabindex="0"><table class="table table-sm">
+                        <caption class="form-text">Registra o correggi la risposta dal portale per i partecipanti confermati. La stessa risposta si puo' cambiare con <code>!presenza modifica</code> nel gruppo.</caption>
+                        <thead><tr><th scope="col">Persona</th><th scope="col">Risposta</th><th scope="col"><span class="visually-hidden">Salva</span></th></tr></thead>
+                        <tbody>
+                        @foreach (var person in confirmed)
+                        {
+                            var current = question.Answers.FirstOrDefault(x => x.PersonId == person.PersonId)?.OptionId;
+                            <tr>
+                                <td>@person.Name</td>
+                                <td colspan="2">
+                                    <form asp-action="Answer" method="post" class="d-flex flex-wrap gap-2 align-items-center">
+                                        <input type="hidden" name="EventId" value="@Model.EventId" />
+                                        <input type="hidden" name="QuestionId" value="@question.Id" />
+                                        <input type="hidden" name="PersonId" value="@person.PersonId" />
+                                        <input type="hidden" name="Confirmed" value="true" />
+                                        <label class="visually-hidden" for="answer-@question.Id-@person.PersonId">Risposta di @person.Name</label>
+                                        <select id="answer-@question.Id-@person.PersonId" class="form-select form-select-sm w-auto" name="OptionId" required>
+                                            <option value="">Scegli una risposta</option>
+                                            @foreach (var option in question.Options)
+                                            {
+                                                <option value="@option.Id" selected="@(current == option.Id)">@option.Text</option>
+                                            }
+                                        </select>
+                                        <button class="btn btn-outline-primary btn-sm" type="submit">Salva</button>
+                                    </form>
+                                </td>
+                            </tr>
+                        }
+                        </tbody>
+                    </table></div>
+                }
                 <form asp-action="QuestionActive" method="post" class="d-inline">
                     <input type="hidden" name="EventId" value="@Model.EventId" />
                     <input type="hidden" name="QuestionId" value="@question.Id" />

@@ -4,8 +4,9 @@ using TRobot.Domain;
 namespace TRobot.Application.WhatsApp;
 
 public sealed record AttendanceQuestionOptionView(Guid Id, string Text, IReadOnlyList<string> People);
+public sealed record AttendanceAnswerView(Guid PersonId, Guid OptionId);
 public sealed record AttendanceQuestionView(Guid Id, string Text, bool IsActive, int Revision,
-    IReadOnlyList<AttendanceQuestionOptionView> Options);
+    IReadOnlyList<AttendanceQuestionOptionView> Options, IReadOnlyList<AttendanceAnswerView> Answers);
 
 public sealed partial class WhatsAppService
 {
@@ -67,6 +68,43 @@ public sealed partial class WhatsAppService
         return true;
     }, ct);
 
+    /// <summary>
+    /// Registra o corregge dal portale la risposta di un partecipante confermato a una domanda attiva.
+    /// Stessa entita' del dialogo WhatsApp: una sola riga per persona e domanda, con audit.
+    /// </summary>
+    public Task<bool> SaveAttendanceAnswerAsync(Guid actorId, Guid eventId, Guid personId, Guid questionId, Guid optionId,
+        bool confirmed, CancellationToken ct = default) => operations.ChangeAsync(actorId, eventId, async token =>
+    {
+        Confirm(confirmed);
+        if (personId == Guid.Empty || questionId == Guid.Empty || optionId == Guid.Empty)
+            throw new LocalValidationException("Scegli la persona e la risposta da registrare.");
+        var question = await store.FindAsync<AttendanceQuestion>(eventId, questionId, token) ?? throw new LocalAccessException();
+        if (!question.IsActive)
+            throw new LocalValidationException("La domanda e' disattivata: riattivala per registrare una risposta.");
+        var option = await store.FindAsync<AttendanceQuestionOption>(eventId, optionId, token);
+        if (option is null || option.QuestionId != questionId)
+            throw new LocalValidationException("La risposta scelta non appartiene a questa domanda.");
+        var participations = await store.ParticipationsAsync(eventId, token);
+        var participant = participations.FirstOrDefault(x => x.PersonId == personId)
+            ?? throw new LocalValidationException("Il partecipante non appartiene all'evento.");
+        if (participant.Status != ParticipationStatus.Confirmed)
+            throw new LocalValidationException("Registra prima la presenza confermata della persona.");
+        var now = clock.GetUtcNow().UtcDateTime;
+        // ListAsync non traccia le entita': la riga esistente va ricaricata per Id prima di modificarla.
+        var answerId = (await store.ListAsync<AttendanceAnswer>(eventId, token))
+            .FirstOrDefault(x => x.PersonId == personId && x.QuestionId == questionId)?.Id;
+        var answer = answerId is null ? null : await store.FindAsync<AttendanceAnswer>(eventId, answerId.Value, token);
+        if (answer is null)
+        {
+            answer = new AttendanceAnswer(eventId, personId, questionId, optionId, actorId, now);
+            store.Add(answer);
+        }
+        else if (!answer.Change(optionId, actorId, now)) return false;
+        operations.Audit(eventId, actorId, answer.Id, "Attendance", "QuestionAnsweredFromPortal");
+        await store.SaveAsync(token);
+        return true;
+    }, ct);
+
     // Niente caratteri di controllo ne' di formattazione: il testo finisce in un messaggio WhatsApp.
     private static string SafeQuestionText(string text) => new string(text.Where(c => !char.IsControl(c)
         && char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format && c is not '*' and not '_' and not '~' and not '`' and not '@')
@@ -83,7 +121,9 @@ public sealed partial class WhatsAppService
         return questions.Select(q => new AttendanceQuestionView(q.Id, q.Text, q.IsActive, q.Revision,
             options.Where(o => o.QuestionId == q.Id).OrderBy(o => o.Position).Select(o => new AttendanceQuestionOptionView(o.Id, o.Text,
                 answers.Where(a => a.QuestionId == q.Id && a.OptionId == o.Id && confirmed.ContainsKey(a.PersonId))
-                    .Select(a => confirmed[a.PersonId]).Order(StringComparer.CurrentCultureIgnoreCase).ToArray())).ToArray())).ToArray();
+                    .Select(a => confirmed[a.PersonId]).Order(StringComparer.CurrentCultureIgnoreCase).ToArray())).ToArray(),
+            answers.Where(a => a.QuestionId == q.Id && confirmed.ContainsKey(a.PersonId))
+                .Select(a => new AttendanceAnswerView(a.PersonId, a.OptionId)).ToArray())).ToArray();
     }
 
     private async Task<AttendanceCollectionSettings?> AttendanceSettingsAsync(Guid eventId, CancellationToken ct) =>

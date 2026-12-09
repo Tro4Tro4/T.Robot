@@ -497,3 +497,9 @@ L'utente richiede rilascio completo, commit e push. Suite completa finale 651/65
 - Non si usano i pesi della Contabilita': restano invariati e le spese future non sono falsate. I costi non alimentano ancora i saldi (passo successivo possibile).
 - Una tariffa non si elimina, si corregge l'importo. Limiti noti dalla revisione: due organizzatori che creano nello stesso istante la stessa tariffa causano un errore sull'indice unico, e l'aggiornamento di una tariffa esistente non controlla la revisione (vince l'ultimo).
 - Gli importi individuali non si pubblicano nel gruppo WhatsApp. Migrazione `AccommodationCosts`, solo additiva, con test di aggiornamento.
+
+## 9 dicembre 2026 - Risposte alle domande dal portale
+- Richiesta dell'utente: registrare da portale la risposta alla domanda personalizzata dell'evento Vodala per due presenze inserite a mano.
+- Verifica: la registrazione dal portale cambia solo lo stato della partecipazione, non crea soggiorni e non scrive risposte. Con le date fisse il soggiorno implicito del 3 dicembre copre tabella e conteggi, ma quel codice non e' nella Web M37 attiva su Google. I due sintomi segnalati dipendono dal dato mancante, non da un conteggio errato.
+- Scelta: nella pagina Soggiorni, per ogni domanda attiva, una tabella con i soli partecipanti confermati, risposta corrente preselezionata e Salva per riga. La scrittura usa la stessa `AttendanceAnswer` del dialogo WhatsApp, con `SenderId` uguale all'organizzatore e audit `QuestionAnsweredFromPortal`. Nessuna migrazione; le domande disattivate non si modificano finche' non vengono riattivate.
+- Default: solo persone confermate, conferma esplicita per ogni riga, salvataggio identico senza righe ne' audit aggiuntivi, revisione incrementata a ogni cambio reale. Disegno, verifiche e limiti in `docs/MILESTONE_39.md`.
