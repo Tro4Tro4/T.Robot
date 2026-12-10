@@ -31,11 +31,22 @@ public sealed class AccommodationPricingSettings : ILocalRecord
     public Guid EventId { get; private set; }
     public int Revision { get; private set; }
     public int ChildPercent { get; private set; } = 50;
+    /// <summary>Tassa di soggiorno: importo a persona (bambini compresi) per ogni notte.</summary>
+    public decimal TouristTaxPerNight { get; private set; }
+    /// <summary>Adeguamento energetico: importo per appartamento per ogni notte, diviso tra gli occupanti di quella notte.</summary>
+    public decimal EnergyPerApartmentNight { get; private set; }
     public bool Update(int childPercent)
     {
         AccommodationCostRules.Percent(childPercent);
         if (childPercent == ChildPercent) return false;
         var revision = checked(Revision + 1); ChildPercent = childPercent; Revision = revision; return true;
+    }
+    public bool UpdateCharges(decimal touristTaxPerNight, decimal energyPerApartmentNight)
+    {
+        AccommodationCostRules.Amount(touristTaxPerNight); AccommodationCostRules.Amount(energyPerApartmentNight);
+        if (touristTaxPerNight == TouristTaxPerNight && energyPerApartmentNight == EnergyPerApartmentNight) return false;
+        var revision = checked(Revision + 1);
+        TouristTaxPerNight = touristTaxPerNight; EnergyPerApartmentNight = energyPerApartmentNight; Revision = revision; return true;
     }
 }
 

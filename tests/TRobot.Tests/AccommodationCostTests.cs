@@ -135,6 +135,76 @@ public sealed class AccommodationCostTests
         Assert.Empty(await db.Database.SqlQueryRaw<string>("SELECT 'x' AS Value FROM pragma_foreign_key_check()").ToListAsync());
     }
 
+    [Fact]
+    public async Task ChargesAddTouristTaxAndEnergySharedByTheNightlyOccupantsOfEachApartment()
+    {
+        await using var factory = new LocalWebFactory(); using var scope = factory.Services.CreateScope();
+        var provider = scope.ServiceProvider; var db = provider.GetRequiredService<TRobotDbContext>();
+        var store = provider.GetRequiredService<ILocalStore>();
+        var service = new AccommodationCostService(store, new LocalOperations(store, TimeProvider.System));
+        var actor = factory.OrganizerPersonId; var eventId = factory.EventId;
+        var first = await db.EventParticipants.SingleAsync(x => x.EventId == eventId); first.ChangeStatus(ParticipationStatus.Confirmed, Now);
+        var second = Participant(db, eventId, "Secondo", ParticipationStatus.Confirmed);
+        var late = Participant(db, eventId, "Arriva dopo", ParticipationStatus.Confirmed);
+        var alone = Participant(db, eventId, "Altro appartamento", ParticipationStatus.Confirmed);
+        var unassigned = Participant(db, eventId, "Senza appartamento", ParticipationStatus.Confirmed);
+        Stay(db, eventId, first.PersonId, 4); Stay(db, eventId, second, 4); Stay(db, eventId, unassigned, 4); Stay(db, eventId, alone, 4);
+        var lateStay = new AttendanceStay(eventId, late); lateStay.Set(Arrival.AddDays(1), 3); db.Add(lateStay);
+        var one = new LodgingApartment(Guid.NewGuid(), eventId, "Uno", null); var two = new LodgingApartment(Guid.NewGuid(), eventId, "Due", null);
+        var roomOne = new LodgingRoom(Guid.NewGuid(), eventId, one.Id, "Camera", 4, null); var roomTwo = new LodgingRoom(Guid.NewGuid(), eventId, two.Id, "Camera", 4, null);
+        db.AddRange(one, two, roomOne, roomTwo);
+        foreach (var id in new[] { first.PersonId, second, late }) db.Add(new LodgingAssignment(eventId, id, roomOne.Id));
+        db.Add(new LodgingAssignment(eventId, alone, roomTwo.Id));
+        await db.SaveChangesAsync();
+        await service.SaveRateAsync(actor, eventId, 3, 150m, true); await service.SaveRateAsync(actor, eventId, 2, 100m, true);
+
+        await Assert.ThrowsAsync<LocalValidationException>(() => service.SetChargesAsync(actor, eventId, 1m, 15m, 0, false));
+        await Assert.ThrowsAsync<LocalValidationException>(() => service.SetChargesAsync(actor, eventId, -1m, 15m, 0, true));
+        Assert.True(await service.SetChargesAsync(actor, eventId, 1m, 15m, 0, true));
+        Assert.False(await service.SetChargesAsync(actor, eventId, 1m, 15m, 1, true));
+        await Assert.ThrowsAsync<LocalConflictException>(() => service.SetChargesAsync(actor, eventId, 2m, 15m, 0, true));
+
+        var page = await service.OverviewAsync(actor, eventId);
+        AccommodationCostLine Line(Guid id) => page.Lines.Single(x => x.PersonId == id);
+        // Appartamento Uno, notti 30/12, 31/12, 1/1: occupanti 2, 3, 3 (il terzo arriva il 31): 7,5 + 5 + 5 = 17,5 per chi c'e' sempre.
+        Assert.Equal(3m, Line(first.PersonId).TouristTax); Assert.Equal(17.5m, Line(first.PersonId).Energy); Assert.Equal(170.5m, Line(first.PersonId).Total);
+        // Chi arriva il 31 ha 2 notti (31/12 e 1/1): 5 + 5 = 10; tassa 2; tariffa a 2 notti.
+        Assert.Equal(10m, Line(late).Energy); Assert.Equal(2m, Line(late).TouristTax); Assert.Equal(112m, Line(late).Total);
+        // Da solo nel suo appartamento paga tutte e tre le notti intere: 45.
+        Assert.Equal(45m, Line(alone).Energy);
+        // Senza appartamento: energia da definire, totale provvisorio e conteggio nella pagina.
+        Assert.Null(Line(unassigned).Energy); Assert.True(Line(unassigned).EnergyPending); Assert.Equal(153m, Line(unassigned).Total);
+        Assert.Equal(1, page.EnergyPending); Assert.Equal(1m, page.TouristTaxPerNight); Assert.Equal(15m, page.EnergyPerApartmentNight);
+
+        // Energia a zero: la voce non si applica e nessuno risulta in attesa.
+        await service.SetChargesAsync(actor, eventId, 1m, 0m, 1, true);
+        page = await service.OverviewAsync(actor, eventId);
+        Assert.All(page.Lines, x => Assert.False(x.EnergyPending)); Assert.Equal(153m, Line(first.PersonId).Total);
+    }
+
+    [Fact]
+    public async Task ExtraChargesUpgradeKeepsExistingSettingsWithZeroCharges()
+    {
+        const string previous = "20261203213127_AccommodationCosts";
+        await using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True");
+        await connection.OpenAsync();
+        await using var db = new TRobotDbContext(new DbContextOptionsBuilder<TRobotDbContext>().UseSqlite(connection).Options);
+        await db.GetService<IMigrator>().MigrateAsync(previous);
+        var ev = new Event("Evento sintetico", new(2026, 12, 30, 0, 0, 0, DateTimeKind.Utc), "Europe/Rome"); db.Add(ev); await db.SaveChangesAsync();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "INSERT INTO \"AccommodationPricingSettings\" (\"Id\", \"EventId\", \"Revision\", \"ChildPercent\") VALUES ('" + ev.Id.ToString().ToUpperInvariant() + "', '" + ev.Id.ToString().ToUpperInvariant() + "', 2, 40)";
+            await command.ExecuteNonQueryAsync();
+        }
+        db.ChangeTracker.Clear();
+
+        await db.GetService<IMigrator>().MigrateAsync();
+        var settings = await db.Set<AccommodationPricingSettings>().AsNoTracking().SingleAsync();
+        Assert.Equal(40, settings.ChildPercent); Assert.Equal(2, settings.Revision);
+        Assert.Equal(0m, settings.TouristTaxPerNight); Assert.Equal(0m, settings.EnergyPerApartmentNight);
+        Assert.Empty(await db.Database.SqlQueryRaw<string>("SELECT 'x' AS Value FROM pragma_foreign_key_check()").ToListAsync());
+    }
+
     private static Guid Participant(TRobotDbContext db, Guid eventId, string name, ParticipationStatus status)
     {
         var person = new Person(name); var participation = new EventParticipant(eventId, person.Id);

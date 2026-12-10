@@ -18,36 +18,39 @@ public sealed class AccountingService(ILocalStore store, LocalOperations operati
 {
     // One transaction gives all balances a coherent snapshot of presences, weights and ledger rows.
     public Task<AccountingOverview> ListAsync(Guid actorId, Guid eventId, CancellationToken ct = default) =>
-        operations.ChangeAsync(actorId, eventId, async token =>
+        operations.ChangeAsync(actorId, eventId, token => ComputeAsync(store, eventId, token), ct);
+
+    /// <summary>Calcolo condiviso con la risposta WhatsApp sui costi: nessuna autorizzazione, il chiamante l'ha gia' verificata.</summary>
+    internal static async Task<AccountingOverview> ComputeAsync(ILocalStore store, Guid eventId, CancellationToken token)
+    {
+        var ev = await store.EventAsync(eventId, token) ?? throw new LocalAccessException();
+        var people = await store.ParticipationsAsync(eventId, token);
+        var expenses = await store.ListAsync<Expense>(eventId, token);
+        var payments = await store.ListAsync<Payment>(eventId, token);
+        var settings = await store.FindAsync<AccountingSettings>(eventId, eventId, token) ?? new AccountingSettings(eventId);
+        var overrides = await store.ListAsync<ParticipantWeight>(eventId, token);
+        var members = await store.ListAsync<HouseholdMember>(eventId, token);
+        decimal Weight(LocalParticipation person)
         {
-            var ev = await store.EventAsync(eventId, token) ?? throw new LocalAccessException();
-            var people = await store.ParticipationsAsync(eventId, token);
-            var expenses = await store.ListAsync<Expense>(eventId, token);
-            var payments = await store.ListAsync<Payment>(eventId, token);
-            var settings = await store.FindAsync<AccountingSettings>(eventId, eventId, token) ?? new AccountingSettings(eventId);
-            var overrides = await store.ListAsync<ParticipantWeight>(eventId, token);
-            var members = await store.ListAsync<HouseholdMember>(eventId, token);
-            decimal Weight(LocalParticipation person)
-            {
-                var custom = overrides.SingleOrDefault(x => x.PersonId == person.PersonId)?.Weight;
-                return custom ?? (members.Any(x => x.PersonId == person.PersonId && x.IsActive && x.Kind == HouseholdMemberKind.Child)
-                    ? settings.ChildWeight : 1m);
-            }
-            var total = expenses.Where(x => x.Status == ExpenseStatus.Approved).Sum(x => x.Amount);
-            var allocation = ShareCalculator.Allocate(total, people.Where(x => x.Status == ParticipationStatus.Confirmed)
-                .Select(x => new WeightedPerson(x.PersonId, Weight(x))).ToArray());
-            var balances = people.Select(person =>
-            {
-                var advanced = expenses.Where(x => x.Status == ExpenseStatus.Approved && x.AdvancedByPersonId == person.PersonId).Sum(x => x.Amount);
-                var paid = payments.Where(x => x.Status == PaymentStatus.Confirmed && x.FromPersonId == person.PersonId).Sum(x => x.Amount);
-                var received = payments.Where(x => x.Status == PaymentStatus.Confirmed && x.ToPersonId == person.PersonId).Sum(x => x.Amount);
-                var share = allocation.Shares.GetValueOrDefault(person.PersonId);
-                return new BalanceLine(person.PersonId, person.Name, person.Status, Weight(person), share, advanced, paid, received,
-                    share - advanced - paid + received);
-            }).ToArray();
-            return new AccountingOverview(ev, people, expenses.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id).ToArray(),
-                payments.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id).ToArray(), settings, overrides, balances, total, allocation.Unallocated);
-        }, ct);
+            var custom = overrides.SingleOrDefault(x => x.PersonId == person.PersonId)?.Weight;
+            return custom ?? (members.Any(x => x.PersonId == person.PersonId && x.IsActive && x.Kind == HouseholdMemberKind.Child)
+                ? settings.ChildWeight : 1m);
+        }
+        var total = expenses.Where(x => x.Status == ExpenseStatus.Approved).Sum(x => x.Amount);
+        var allocation = ShareCalculator.Allocate(total, people.Where(x => x.Status == ParticipationStatus.Confirmed)
+            .Select(x => new WeightedPerson(x.PersonId, Weight(x))).ToArray());
+        var balances = people.Select(person =>
+        {
+            var advanced = expenses.Where(x => x.Status == ExpenseStatus.Approved && x.AdvancedByPersonId == person.PersonId).Sum(x => x.Amount);
+            var paid = payments.Where(x => x.Status == PaymentStatus.Confirmed && x.FromPersonId == person.PersonId).Sum(x => x.Amount);
+            var received = payments.Where(x => x.Status == PaymentStatus.Confirmed && x.ToPersonId == person.PersonId).Sum(x => x.Amount);
+            var share = allocation.Shares.GetValueOrDefault(person.PersonId);
+            return new BalanceLine(person.PersonId, person.Name, person.Status, Weight(person), share, advanced, paid, received,
+                share - advanced - paid + received);
+        }).ToArray();
+        return new AccountingOverview(ev, people, expenses.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id).ToArray(),
+            payments.OrderByDescending(x => x.CreatedAtUtc).ThenBy(x => x.Id).ToArray(), settings, overrides, balances, total, allocation.Unallocated);
+    }
 
     public Task<Guid> DeclareExpenseAsync(Guid actorId, Guid eventId, ExpenseDeclaration input, CancellationToken ct = default) =>
         operations.ChangeAsync(actorId, eventId, async token =>

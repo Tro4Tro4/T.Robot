@@ -22,6 +22,8 @@ internal sealed class AccommodationPricingSettingsConfiguration : IEntityTypeCon
         LocalMapping.Record(b, "AccommodationPricingSettings");
         b.HasIndex(x => x.EventId).IsUnique();
         b.Property(x => x.ChildPercent).HasDefaultValue(50);
+        b.Property(x => x.TouristTaxPerNight).HasPrecision(12, 2).HasDefaultValue(0m);
+        b.Property(x => x.EnergyPerApartmentNight).HasPrecision(12, 2).HasDefaultValue(0m);
         b.ToTable("AccommodationPricingSettings", t => t.HasCheckConstraint("CK_AccommodationPricingSettings_ChildPercent", "ChildPercent BETWEEN 0 AND 100"));
     }
 }

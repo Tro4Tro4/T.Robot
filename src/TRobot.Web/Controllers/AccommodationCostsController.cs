@@ -23,4 +23,12 @@ public sealed class AccommodationCostsController(AccommodationCostService servic
         await service.SetChildPercentAsync(ActorId, input.EventId, input.ChildPercent!.Value, input.Revision, input.Confirmed, ct);
         return RedirectToAction(nameof(Index), new { eventId = input.EventId });
     });
+
+    [HttpPost, ValidateAntiForgeryToken] public Task<IActionResult> SetCharges(AccommodationChargesForm input, CancellationToken ct) => ExecuteAsync(async () =>
+    {
+        if (!ModelState.IsValid) return BadRequest("Controlla gli importi in EUR: punto o virgola, massimo due decimali.");
+        await service.SetChargesAsync(ActorId, input.EventId, AccountingInput.Number(input.TouristTax), AccountingInput.Number(input.Energy),
+            input.Revision, input.Confirmed, ct);
+        return RedirectToAction(nameof(Index), new { eventId = input.EventId });
+    });
 }

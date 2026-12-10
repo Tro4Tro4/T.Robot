@@ -282,7 +282,7 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
             return new(false);
         var parts = input.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var command = parts[0].ToLowerInvariant();
-        var informational = command is "!aiuto" or "!menu" or "!todo" or "!riepilogo";
+        var informational = command is "!aiuto" or "!menu" or "!todo" or "!riepilogo" or "!costo";
         var operational = command is "!porto" or "!prendo" or "!fatto" or "!conferma";
         var attendanceEdit = parts.Length == 2 && command == "!presenza" && parts[1].Equals("modifica", StringComparison.OrdinalIgnoreCase);
         var attendanceAnswer = command == "!annulla" && parts.Length == 1 || AttendanceCandidate(input.Text);
@@ -339,6 +339,8 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
                     ? (Reply: (string?)await StartAttendanceEditAsync(connection, participant, now, token), Success: false)
                     : attendanceAnswer
                     ? (Reply: await AttendanceReplyAsync(connection, participant, input.Text.Trim(), now, timestamp, token), Success: false)
+                    : command == "!costo"
+                    ? (Reply: await CostReplyAsync(connection, participant, parts, token), Success: false)
                     : operational
                     ? await OperationalReplyAsync(connection, participant, parts, now, token)
                     : (Reply: (string?)await InformationReplyAsync(connection, parts, token), Success: false);
@@ -355,7 +357,7 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
                 // A fun reply suppressed by the anti-spam limit is handled silently: no text, no reaction, nothing sent.
                 if (presenceMisuse && outcome.Reply is null) return new WhatsAppIncomingResult(true);
                 return outcome.Success ? new WhatsAppIncomingResult(true, Reaction: "✅")
-                    : new WhatsAppIncomingResult(true, ReplyText: outcome.Reply, ReplyOperationId: informationRecord.Id);
+                    : new WhatsAppIncomingResult(true, ReplyText: outcome.Reply, ReplyOperationId: informationRecord.Id, ReplyPrivately: command == "!costo");
             }
             if (informationReceipt is not null) throw new LocalConflictException("Identificativo messaggio già utilizzato per un comando informativo.");
             if (receipt is not null)

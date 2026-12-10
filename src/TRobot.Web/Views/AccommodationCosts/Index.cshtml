@@ -38,14 +38,29 @@
     </form>
 </section>
 
+<section class="card card-body mb-4" aria-labelledby="charges-title">
+    <h2 id="charges-title" class="h4">Tassa di soggiorno e adeguamento energetico</h2>
+    <p>Si sommano all'affitto. La tassa vale per ogni notte di ogni persona, bambini compresi. L'adeguamento energetico è un importo per appartamento a notte, diviso in parti uguali tra chi vi dorme quella notte: serve l'appartamento assegnato nella pagina Alloggi. Zero = voce non applicata.</p>
+    <form asp-action="SetCharges" method="post">
+        <input type="hidden" name="EventId" value="@Model.EventId" />
+        <input type="hidden" name="Revision" value="@Model.SettingsRevision" />
+        <label for="tourist-tax" class="form-label">Tassa di soggiorno, EUR a persona a notte</label>
+        <input id="tourist-tax" class="form-control mb-2" name="TouristTax" inputmode="decimal" maxlength="20" value="@AccountingInput.Money(Model.TouristTaxPerNight)" required />
+        <label for="energy" class="form-label">Adeguamento energetico, EUR ad appartamento a notte</label>
+        <input id="energy" class="form-control mb-2" name="Energy" inputmode="decimal" maxlength="20" value="@AccountingInput.Money(Model.EnergyPerApartmentNight)" required />
+        <div class="form-check mb-2"><input id="charges-confirm" class="form-check-input" type="checkbox" name="Confirmed" value="true" required /><label for="charges-confirm" class="form-check-label">Confermo gli importi</label></div>
+        <button class="btn btn-primary" type="submit">Salva importi</button>
+    </form>
+</section>
+
 <h2 class="h4">Costo per partecipante</h2>
-<p>Totale: <strong id="accommodation-total">@AccountingInput.Money(Model.Total)</strong> EUR. @if (Model.WithoutCost > 0) { <span>Senza costo calcolato: @Model.WithoutCost (vedi la colonna Note).</span> }</p>
+<p>Totale: <strong id="accommodation-total">@AccountingInput.Money(Model.Total)</strong> EUR. @if (Model.WithoutCost > 0) { <span>Senza costo calcolato: @Model.WithoutCost (vedi la colonna Note).</span> } @if (Model.EnergyPending > 0) { <span>Adeguamento energetico da definire per @Model.EnergyPending persone: manca l'appartamento nella pagina Alloggi, il totale è provvisorio.</span> }</p>
 <div class="table-responsive" role="region" aria-label="Costo dell'alloggio per partecipante" tabindex="0"><table class="table">
-<thead><tr><th scope="col">Persona</th><th scope="col">Tipo</th><th scope="col">Notti</th><th scope="col">Tariffa EUR</th><th scope="col">Costo EUR</th><th scope="col">Note</th></tr></thead>
+<thead><tr><th scope="col">Persona</th><th scope="col">Tipo</th><th scope="col">Notti</th><th scope="col">Tariffa EUR</th><th scope="col">Affitto EUR</th><th scope="col">Tassa EUR</th><th scope="col">Energia EUR</th><th scope="col">Totale EUR</th><th scope="col">Note</th></tr></thead>
 <tbody>
 @foreach (var line in Model.Lines)
 {
     <tr data-person-id="@line.PersonId"><td>@line.Name</td><td>@(line.IsChild ? "Bambino" : "Adulto")</td><td>@line.Nights</td>
-    <td>@(line.Rate is { } rate ? AccountingInput.Money(rate) : "-")</td><td>@(line.Cost is { } cost ? AccountingInput.Money(cost) : "-")</td><td>@line.Note</td></tr>
+    <td>@(line.Rate is { } rate ? AccountingInput.Money(rate) : "-")</td><td>@(line.Cost is { } cost ? AccountingInput.Money(cost) : "-")</td><td>@(line.TouristTax is { } tax ? AccountingInput.Money(tax) : "-")</td><td>@(line.Energy is { } energy ? AccountingInput.Money(energy) : "-")</td><td><strong>@(line.Total is { } total ? AccountingInput.Money(total) : "-")</strong></td><td>@line.Note</td></tr>
 }
 </tbody></table></div>

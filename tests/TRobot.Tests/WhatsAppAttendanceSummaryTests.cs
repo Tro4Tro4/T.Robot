@@ -62,8 +62,8 @@ public sealed partial class WhatsAppIntegrationTests
         Assert.Equal(2, await db.Set<WhatsAppIdentityAlias>().CountAsync(x => x.PersonId == sender && x.IsActive));
         var reply = await service.IncomingAsync(Incoming("!riepilogo")); var text = reply.ReplyText!;
         Assert.True(reply.Handled); Assert.NotNull(reply.ReplyOperationId); Assert.Null(reply.Reaction);
-        Assert.Contains("Confermati: 4", text); Assert.Contains("Adulti: 1 · Bambini: 1", text);
-        Assert.Contains("età non specificata: 2", text);
+        Assert.Contains("Confermati: 4", text); Assert.Contains("Adulti: 3 · Bambini: 1", text);
+        Assert.DoesNotContain("non specificata", text);
         Assert.Contains("Indecisi: 1 · Assenti: 1 · Senza risposta: 1", text);
         Assert.Contains("soggiorno da completare: 3", text);
         Assert.Contains("2 confermati · 1 adulti · 1 bambini", text);
@@ -125,7 +125,7 @@ public sealed partial class WhatsAppIntegrationTests
         var db = p.GetRequiredService<TRobotDbContext>();
         var dialogue = await db.Set<AttendanceDialogue>().SingleAsync(); var expiry = dialogue.ExpiresAtUtc;
         var message = Incoming("!riepilogo", "summary"); var reply = await service.IncomingAsync(message);
-        Assert.Contains("Confermati: 1", reply.ReplyText); Assert.Contains("età non specificata: 1", reply.ReplyText);
+        Assert.Contains("Confermati: 1", reply.ReplyText); Assert.Contains("Adulti: 1 · Bambini: 0", reply.ReplyText);
         Assert.Contains("Nessun nucleo", reply.ReplyText);
         Assert.Equal(AttendanceDialogueStep.Arrival, dialogue.Step); Assert.Equal(expiry, dialogue.ExpiresAtUtc);
         Assert.Equal(new WhatsAppIncomingResult(true, true), await service.IncomingAsync(message));

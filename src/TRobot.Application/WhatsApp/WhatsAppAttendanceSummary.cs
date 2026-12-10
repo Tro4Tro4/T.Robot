@@ -21,9 +21,9 @@ public sealed partial class WhatsAppService
             confirmed.RemoveWhere(x => !stays.TryGetValue(x, out var stay) || stay.Arrival > day.Value || stay.LastDay < day.Value);
         var members = (await store.ListAsync<HouseholdMember>(eventId, ct))
             .Where(x => x.IsActive && confirmed.Contains(x.PersonId)).ToArray();
-        var adults = members.Count(x => x.Kind == HouseholdMemberKind.Adult);
+        // Chi non ha un nucleo attivo (o una classificazione) e' un adulto: i bambini sono solo quelli dichiarati nei nuclei.
         var children = members.Count(x => x.Kind == HouseholdMemberKind.Child);
-        var unknown = confirmed.Count - members.Length;
+        var adults = confirmed.Count - children;
         var summaryCommand = day.HasValue ? "!riepilogo " + day.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : "!riepilogo";
         var blocks = (await store.ListAsync<Household>(eventId, ct))
             .OrderBy(x => x.Name, StringComparer.Ordinal).ThenBy(x => x.Id)
@@ -37,7 +37,6 @@ public sealed partial class WhatsAppService
         var dateHeading = day.HasValue ? " · " + day.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : "";
         string Compose(string questionTotals) => $"🎉 *PRESENZE{dateHeading} · Pagina {Number(page)}/{Number(pages)}*\n\n"
             + $"✅ Confermati: {Number(confirmed.Count)}\n👥 Adulti: {Number(adults)} · Bambini: {Number(children)}\n"
-            + $"Fuori nucleo attivo / età non specificata: {Number(unknown)}\n"
             + $"🤔 Indecisi: {Number(people.Count(x => x.Status == ParticipationStatus.Undecided))} · Assenti: {Number(people.Count(x => x.Status == ParticipationStatus.Absent))} · Senza risposta: {Number(people.Count(x => x.Status == ParticipationStatus.NoResponse))}\n"
             + (fixedDates ? "" : $"🧳 Confermati con soggiorno da completare: {Number(missingStays)}" + (day.HasValue ? " (esclusi dal giorno)" : "") + "\n")
             + "\n"

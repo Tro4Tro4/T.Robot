@@ -485,6 +485,24 @@ test('Proponi opens only a private reply to the verified group author and permit
   await h.gateway.idle(); assert.equal(socket.privateSent.length, 1); assert.equal(socket.reactions.length, 1);
 });
 
+test('Costo replies privately only to the verified group author and rejects arguments', async t => {
+  const payloads = []; const operationId = randomUUID();
+  const h = await harness(t, { callback: async payload => {
+    payloads.push(payload);
+    return { handled: true, duplicate: false, reaction: null, replyText: 'Il tuo conto', replyOperationId: operationId, replyPrivately: true };
+  } });
+  await h.ready(); const socket = h.sockets[0];
+  socket.handlers.messages({ type: 'notify', messages: [incoming('cost', { message: { conversation: '!costo' } })] });
+  await h.gateway.idle();
+  assert.equal(payloads.length, 1); assert.equal(payloads[0].isPrivate, false);
+  assert.deepEqual(socket.privateSent, [['111@lid', 'Il tuo conto']]);
+  assert.equal(socket.sent.length, 0);
+  socket.handlers.messages({ type: 'notify', messages: [
+    ...['!costo 1', '!costi', '!costo\n1', 'costo'].map((text, i) => incoming('cost-bad-' + i, { message: { conversation: text } }))] });
+  await h.gateway.idle();
+  assert.equal(payloads.length, 1); assert.equal(socket.privateSent.length, 1);
+});
+
 test('Preferenze replies privately only to the verified group author and suppresses duplicate starts', async t => {
   const payloads = []; const operationId = randomUUID();
   const h = await harness(t, { callback: async payload => {

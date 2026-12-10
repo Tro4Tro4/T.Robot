@@ -18,3 +18,12 @@ public sealed class AccommodationChildPercentForm
     [BindRequired] public int Revision { get; set; }
     public bool Confirmed { get; set; }
 }
+
+public sealed class AccommodationChargesForm
+{
+    [BindRequired] public Guid EventId { get; set; }
+    [Required, StringLength(20), RegularExpression(AccountingInput.AmountPattern)] public string TouristTax { get; set; } = "";
+    [Required, StringLength(20), RegularExpression(AccountingInput.AmountPattern)] public string Energy { get; set; } = "";
+    [BindRequired] public int Revision { get; set; }
+    public bool Confirmed { get; set; }
+}

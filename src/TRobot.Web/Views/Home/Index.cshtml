@@ -36,7 +36,7 @@ else
     <p class="current-event">Evento: <strong>@dashboard.EventName</strong></p>
     <partial name="_EventNavigation" model="dashboard.EventId" />
     <dl class="row border rounded py-3 my-3" aria-label="Conteggi presenze">
-        <div class="col"><dt>Confermati</dt><dd id="confirmed-count">@dashboard.Confirmed</dd></div>
+        <div class="col"><dt>Confermati</dt><dd id="confirmed-count">@dashboard.Confirmed</dd><dd class="small text-muted" id="confirmed-split">di cui @dashboard.ConfirmedAdults adulti e @dashboard.ConfirmedChildren bambini</dd></div>
         <div class="col"><dt>Indecisi</dt><dd id="undecided-count">@dashboard.Undecided</dd></div>
         <div class="col"><dt>Assenti</dt><dd id="absent-count">@dashboard.Absent</dd></div>
         <div class="col"><dt>Senza risposta</dt><dd id="no-response-count">@dashboard.NoResponse</dd></div>

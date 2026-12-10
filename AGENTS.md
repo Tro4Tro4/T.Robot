@@ -10,7 +10,7 @@ Leggi `PROJECT_CONTEXT.md` (root, analisi verificata sul codice) prima di proget
 - Prima di intervenire, ispeziona repository, SDK, file e stato Git; non assumere che il codice esista.
 - Procedi per milestone; non implementare tutti i moduli contemporaneamente.
 - Mantieni Domain indipendente; usa Application per le regole; Infrastructure per persistenza/integrations; Web per UI e API.
-- I partecipanti usano WhatsApp; il sito è **solo per organizzatori**. Eccezioni esplicite del 31 ottobre 2026: `!proponi` (M33) e `!preferenze` (M34) nel gruppo autorizzato avviano i rispettivi dialoghi privati personali. M34 comprende preferenze distinte per i figli collegati. Nessun altro DM implicito.
+- I partecipanti usano WhatsApp; il sito è **solo per organizzatori**. Eccezioni esplicite del 31 ottobre 2026: `!proponi` (M33) e `!preferenze` (M34) nel gruppo autorizzato avviano i rispettivi dialoghi privati personali. M34 comprende preferenze distinte per i figli collegati. Eccezione del 3 dicembre 2026: `!costo` nel gruppo autorizzato risponde in privato al mittente associato con il proprio totale (affitto, tassa di soggiorno, adeguamento energetico, quota delle spese comuni) e con quello del nucleo; nessuna risposta se per l'evento non ci sono tariffe e nessun importo individuale nel gruppo. Nessun altro DM implicito.
 - Il gateway WhatsApp è sperimentale e **non ufficiale**: non aggiungerlo né collegarlo in produzione senza richiesta esplicita.
 - Tutte le azioni che cambiano dati passano da servizi validati e autorizzati; l'AI non modifica il DB direttamente.
 - Preferisci EF Core SQLite inizialmente, migration versionate, `decimal` per importi, UTC per timestamp e timezone evento configurabile.

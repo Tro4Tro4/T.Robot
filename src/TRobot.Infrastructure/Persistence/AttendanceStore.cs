@@ -49,9 +49,13 @@ public sealed class AttendanceStore(TRobotDbContext db) : IAttendanceStore, IDem
                              where participant.EventId == eventId && person.WhatsAppSenderId != null
                              orderby person.DisplayName
                              select new SenderOption(person.WhatsAppSenderId!, person.DisplayName)).ToListAsync(ct);
+        var confirmedIds = db.EventParticipants.Where(x => x.EventId == eventId && x.Status == ParticipationStatus.Confirmed).Select(x => x.PersonId);
+        var children = await db.Set<HouseholdMember>().AsNoTracking()
+            .Where(x => x.EventId == eventId && x.IsActive && x.Kind == HouseholdMemberKind.Child && confirmedIds.Contains(x.PersonId))
+            .Select(x => x.PersonId).Distinct().CountAsync(ct);
         return new(eventId, ev.Name, counts.GetValueOrDefault(ParticipationStatus.Confirmed),
             counts.GetValueOrDefault(ParticipationStatus.Undecided), counts.GetValueOrDefault(ParticipationStatus.Absent),
-            counts.GetValueOrDefault(ParticipationStatus.NoResponse), senders, ev.Location, ev.Program);
+            counts.GetValueOrDefault(ParticipationStatus.NoResponse), senders, ev.Location, ev.Program, children);
     }
 
     public Task<EventParticipant?> FindParticipantAsync(Guid eventId, string senderId, CancellationToken ct) =>
