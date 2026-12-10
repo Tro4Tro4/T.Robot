@@ -1,6 +1,6 @@
 # M39 - Risposte alle domande dal portale
 
-Disegno e stato dell'implementazione del 9 dicembre 2026. Stato: implementata nel repository, non rilasciata e non provata in un browser.
+Disegno e stato dell'implementazione del 9 dicembre 2026. Stato: implementata nel repository e inclusa nel rilascio `presenze-costi-20261210-x64` preparato il 10 dicembre (vedi `docs/MILESTONE_40.md`), non ancora attivato; non provata in un browser.
 
 ## Richiesta
 

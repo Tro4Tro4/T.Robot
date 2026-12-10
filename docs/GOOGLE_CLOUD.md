@@ -118,6 +118,8 @@ Rilevato con accesso alla VM (non dai documenti precedenti, che erano indietro):
 
 Conseguenza: il prossimo rilascio deve contenere sia M39 sia gli extra charges, cosa che ora vale per il codice unito. Il DB operativo e gia a `20261203221404_AccommodationExtraCharges`, quindi il pacchetto Web non ha SQL da applicare.
 
+Release `presenze-costi-20261210-x64` preparata, caricata e messa in stage il 10 dicembre 2026 con Web (227 file) e gateway, commit `5ac5f2c`, e **non ancora attivata**: il DB e' gia' allineato, quindi senza SQL e senza `--allow-changes`. Dettagli, verifiche e comandi in `docs/MILESTONE_40.md`.
+
 Release `m39-admin-costi-20261210-x64` preparata lo stesso giorno e poi **annullata**: pacchetto Web `linux-x64` (227 file) e SQL da `AttendanceStayModeAndQuestions` a `AccommodationCosts` erano stati caricati e messi in stage, ma `activate` non e stato eseguito perche il DB e piu avanti del codice e il rilascio avrebbe fatto regredire il portale. Lo stage e stato rimosso da `/opt/trobot/app/releases` e `/opt/trobot/ops/migrations`; i servizi non sono stati fermati e `current` non e cambiato.
 
 La prova di quella migrazione su copia sintetica era comunque positiva: storia avanzata, righe di audit identiche, nessuna tabella persa, hash e conteggi invariati (tranne `__EFMigrationsHistory`), nessuna violazione di foreign key, CHECK di `AccountAudits` esteso a `PasswordReset` e `AdministratorRevoked`. `--allow-changes AccountAudits` non risulta necessario, perche le righe vengono ricostruite identiche e `release.py` lo verifica.
