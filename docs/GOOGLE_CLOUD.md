@@ -122,6 +122,14 @@ Release `presenze-costi-20261210-x64` preparata, caricata e messa in stage il 10
 
 Release `m39-admin-costi-20261210-x64` preparata lo stesso giorno e poi **annullata**: pacchetto Web `linux-x64` (227 file) e SQL da `AttendanceStayModeAndQuestions` a `AccommodationCosts` erano stati caricati e messi in stage, ma `activate` non e stato eseguito perche il DB e piu avanti del codice e il rilascio avrebbe fatto regredire il portale. Lo stage e stato rimosso da `/opt/trobot/app/releases` e `/opt/trobot/ops/migrations`; i servizi non sono stati fermati e `current` non e cambiato.
 
+### Stato dopo l'attivazione dell'11 dicembre 2026
+
+- Web e gateway attivi: `presenze-costi-20261211-x64` (commit `d119a67`). Contiene M39, tassa di soggiorno ed energia, `!costo` in privato, dashboard adulti/bambini e la voce `costi` di `!aiuto`.
+- DB operativo invariato: `20261203221404_AccommodationExtraCharges`, 61 tabelle; `activate` senza SQL e senza `--allow-changes`.
+- `activate` ha creato il backup automatico e non ha eseguito rollback; `verify` e `smoke.py` positivi; `restarts` a zero per Web e gateway.
+- `presenze-costi-20261210-x64` resta in stage su Web e gateway e non va attivato: si puo' rimuovere a mano dalle due cartelle `releases`.
+- Bersaglio di rollback: `costo-20261203b-x64`.
+
 La prova di quella migrazione su copia sintetica era comunque positiva: storia avanzata, righe di audit identiche, nessuna tabella persa, hash e conteggi invariati (tranne `__EFMigrationsHistory`), nessuna violazione di foreign key, CHECK di `AccountAudits` esteso a `PasswordReset` e `AdministratorRevoked`. `--allow-changes AccountAudits` non risulta necessario, perche le righe vengono ricostruite identiche e `release.py` lo verifica.
 
 ### Accesso dalla macchina di sviluppo

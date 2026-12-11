@@ -83,7 +83,7 @@ Dal numero privato o dell'amico associato nel gruppo:
 !todo
 ```
 
-Dall'8 novembre 2026 `!aiuto` elenca le voci attive: `!aiuto presenza` contiene le istruzioni su arrivo, giorni inclusivi e conferma familiare, mentre la voce `!aiuto elenchi` compare solo quando almeno un elenco è approvato (`docs/WHATSAPP_HELP_TOPICS.md`). Menu e attività richiedono prima l'approvazione dei contenuti dal sito: **WhatsApp → Elenchi condivisibili nel gruppo → Anteprima e approvazione menu/attività**. Controllare il nome del gruppo e tutte le pagine, spuntare la conferma e premere **Approva condivisione elenco**. Approvare non invia messaggi.
+Dall'8 novembre 2026 `!aiuto` elenca le voci attive: `!aiuto presenza` contiene le istruzioni su arrivo, giorni inclusivi e conferma familiare, mentre la voce `!aiuto elenchi` compare solo quando almeno un elenco è approvato (`docs/WHATSAPP_HELP_TOPICS.md`). Dall'11 dicembre 2026 c'è anche `!aiuto costi`, che spiega il comando privato `!costo` e compare solo se l'evento ha almeno una tariffa di alloggio. Menu e attività richiedono prima l'approvazione dei contenuti dal sito: **WhatsApp → Elenchi condivisibili nel gruppo → Anteprima e approvazione menu/attività**. Controllare il nome del gruppo e tutte le pagine, spuntare la conferma e premere **Approva condivisione elenco**. Approvare non invia messaggi.
 
 La risposta contiene al massimo cinque elementi per pagina, senza responsabili, note o dati delle anagrafiche. Per continuare usare `!menu 2` oppure `!todo 2`. Prima dell'approvazione, o dopo una modifica ai contenuti o al collegamento, il comando restituisce soltanto un avviso generico: occorre una nuova anteprima e approvazione. I titoli sono testo libero: verificare che non contengano dati personali prima di approvarli.
 
