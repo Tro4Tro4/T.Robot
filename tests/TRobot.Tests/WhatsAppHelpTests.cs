@@ -72,6 +72,20 @@ public sealed partial class WhatsAppIntegrationTests
     }
 
     [Fact]
+    public async Task HelpCostsAppearsOnlyWithAnAccommodationRateAndKeepsTheAmountsPrivate()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); await Activate(p, f, service); var db = p.GetRequiredService<TRobotDbContext>();
+        Assert.DoesNotContain("!aiuto costi", await Help(service, "!aiuto", "c1"));
+        Assert.StartsWith("🤖 Voce non trovata o non attiva.", await Help(service, "!aiuto costi", "c2"));
+        db.Add(new AccommodationRate(f.EventId, Guid.NewGuid(), 3, 150m)); await db.SaveChangesAsync();
+        Assert.Contains("!aiuto costi", await Help(service, "!aiuto", "c3"));
+        var help = await Help(service, "!aiuto COSTO", "c4");
+        Assert.Contains("!costo", help); Assert.Contains("in privato", help); Assert.Contains("nucleo attivo", help);
+        Assert.DoesNotContain("elenchi", help); Assert.DoesNotContain('\u2014', help);
+    }
+
+    [Fact]
     public async Task HelpMealsFollowsCycleStateForProposalsAndPreferences()
     {
         await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;

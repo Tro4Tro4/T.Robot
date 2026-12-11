@@ -34,8 +34,11 @@ public sealed partial class WhatsAppService
         + "Si vota nei giorni del soggiorno confermato di chi riceve il voto. Puoi sceglierne più di uno; controlli il riepilogo e salvi con !conferma. Hai cinque minuti dall'avvio; !annulla scarta le modifiche.";
     private const string MealsHelpVoteClosed = "!preferenze\nIl voto è chiuso: ti scrivo in privato i risultati finali, scegliendo persona, giorno e pasto.";
     private const string MealsHelpVoteNotYet = "!preferenze sarà disponibile quando gli organizzatori apriranno il voto.";
+    private const string CostsHelp = "💸 *Il tuo conto*\n!costo\nTe lo mando in privato, solo a te: affitto, tassa di soggiorno, adeguamento energetico e la tua quota delle spese comuni approvate, "
+        + "con quanto hai già versato o anticipato e quanto resta. Se sei in un nucleo attivo aggiungo il totale della famiglia; per i bambini vale la tariffa ridotta.\n\n"
+        + "Nel gruppo non compare nessun importo. Serve la presenza confermata e almeno una tariffa di alloggio impostata dagli organizzatori; `!costo` va scritto da solo, senza argomenti.";
 
-    private readonly record struct HelpState(bool Menu, bool Todo, MealVotingState? Vote, bool ProposalsOpen)
+    private readonly record struct HelpState(bool Menu, bool Todo, MealVotingState? Vote, bool ProposalsOpen, bool Costs)
     {
         public bool Lists => Menu || Todo;
         public string VoteHelp => Vote switch { MealVotingState.Open => MealsHelpVoteOpen, MealVotingState.Closed => MealsHelpVoteClosed, _ => MealsHelpVoteNotYet };
@@ -50,6 +53,7 @@ public sealed partial class WhatsAppService
             null when parts.Length == 1 => await HelpIndexWithDeadlineAsync(connection, state, ct),
             "presenza" or "presenze" when connection.Allows(WhatsAppFeature.Attendance) => await WithAttendanceDeadlineAsync(connection.EventId, PresenceHelp, ct),
             "riepilogo" or "riepiloghi" when connection.Allows(WhatsAppFeature.Information) => SummaryHelp,
+            "costi" or "costo" when connection.Allows(WhatsAppFeature.Information) && state.Costs => CostsHelp,
             "pasti" or "pasto" or "piatti" or "proponi" or "preferenze"
                 when connection.Allows(WhatsAppFeature.MealProposals) || connection.Allows(WhatsAppFeature.MealPreferences) => MealsHelp(connection, state),
             "elenchi" or "elenco" or "menu" or "todo" or "impegni" or "porto" or "prendo" or "fatto"
@@ -67,6 +71,7 @@ public sealed partial class WhatsAppService
         var text = HelpTitle;
         if (connection.Allows(WhatsAppFeature.Attendance)) text += "!aiuto presenza - conferme, date e famiglia\n";
         if (connection.Allows(WhatsAppFeature.Information)) text += "!aiuto riepilogo - chi c'è e quando\n";
+        if (connection.Allows(WhatsAppFeature.Information) && state.Costs) text += "!aiuto costi - quanto ti costa il soggiorno\n";
         if (connection.Allows(WhatsAppFeature.MealProposals) || connection.Allows(WhatsAppFeature.MealPreferences))
             text += "!aiuto pasti - proposte e preferenze sui piatti";
         if (state.Lists && (connection.Allows(WhatsAppFeature.Information) || connection.Allows(WhatsAppFeature.Operations)))
@@ -115,7 +120,9 @@ public sealed partial class WhatsAppService
         // At most one cycle is not closed; with only closed cycles the voting is closed for good.
         MealVotingState? vote = cycles.FirstOrDefault(x => x.State != MealVotingState.Closed)?.State ?? (cycles.Count > 0 ? MealVotingState.Closed : null);
         var proposalsOpen = cycles.Count == 0 || cycles.Any(x => x.State == MealVotingState.Collection);
-        return new(await ListApprovedAsync(connection, WhatsAppListKind.Menu, ct), await ListApprovedAsync(connection, WhatsAppListKind.Todo, ct), vote, proposalsOpen);
+        // Same condition as !costo: without at least one accommodation rate the command stays silent.
+        var costs = (await store.ListAsync<AccommodationRate>(connection.EventId, ct)).Count > 0;
+        return new(await ListApprovedAsync(connection, WhatsAppListKind.Menu, ct), await ListApprovedAsync(connection, WhatsAppListKind.Todo, ct), vote, proposalsOpen, costs);
     }
 
     // Same check as !menu/!todo; an unreadable (e.g. too long) list counts as not active.
