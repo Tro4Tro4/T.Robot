@@ -1,4 +1,5 @@
 using System.Globalization;
+using TRobot.Application.Attendance;
 using TRobot.Application.Local;
 using TRobot.Application.Simulation;
 using TRobot.Domain;
@@ -35,12 +36,15 @@ public sealed partial class WhatsAppService
         var pages = Math.Max(1, (blocks.Length + 4) / 5);
         if (page > pages) return $"ℹ️ Pagina inesistente.\nDisponibili {Number(pages)} pagine. Riparti da:\n{summaryCommand} 1";
         var dateHeading = day.HasValue ? " · " + day.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : "";
-        string Compose(string questionTotals) => $"🎉 *PRESENZE{dateHeading} · Pagina {Number(page)}/{Number(pages)}*\n\n"
+        // Quote di partecipazione: solo totali aggregati, mai importi individuali. Nel riepilogo giornaliero non c'entrano.
+        var fees = day.HasValue ? null : await ParticipationFeeService.ComputeAsync(store, eventId, ct);
+        var feesTotals = fees is null ? "" : AttendanceFeesTotals(fees);
+        string Compose(string extras) => $"🎉 *PRESENZE{dateHeading} · Pagina {Number(page)}/{Number(pages)}*\n\n"
             + $"✅ Confermati: {Number(confirmed.Count)}\n👥 Adulti: {Number(adults)} · Bambini: {Number(children)}\n"
             + $"🤔 Indecisi: {Number(people.Count(x => x.Status == ParticipationStatus.Undecided))} · Assenti: {Number(people.Count(x => x.Status == ParticipationStatus.Absent))} · Senza risposta: {Number(people.Count(x => x.Status == ParticipationStatus.NoResponse))}\n"
             + (fixedDates ? "" : $"🧳 Confermati con soggiorno da completare: {Number(missingStays)}" + (day.HasValue ? " (esclusi dal giorno)" : "") + "\n")
             + "\n"
-            + (questionTotals.Length == 0 ? "" : questionTotals + "\n\n")
+            + (extras.Length == 0 ? "" : extras + "\n\n")
             + (blocks.Length == 0 ? "Nessun nucleo con presenze confermate per ora." : string.Join("\n\n", blocks.Skip((page - 1) * 5).Take(5)))
             + (page < pages ? $"\n\n➡️ Pagina successiva:\n{summaryCommand} {Number(page + 1)}" : "")
             + "\n\nIo conto le presenze, voi contate le calorie. 🔥🍖";
@@ -48,11 +52,23 @@ public sealed partial class WhatsAppService
         var reply = Compose("");
         if (page == 1)
         {
-            var totals = await AttendanceQuestionTotalsAsync(eventId, confirmed, ct);
-            if (totals.Length > 0 && Compose(totals).Length <= 2000) reply = Compose(totals);
+            var extras = string.Join("\n\n", new[] { await AttendanceQuestionTotalsAsync(eventId, confirmed, ct), feesTotals }
+                .Where(x => x.Length > 0));
+            if (extras.Length > 0 && Compose(extras).Length <= 2000) reply = Compose(extras);
         }
         if (reply.Length > 2000) throw new LocalValidationException("Riepilogo troppo lungo per la risposta WhatsApp.");
         return reply;
+    }
+
+    private static string AttendanceFeesTotals(ParticipationFeeOverview fees)
+    {
+        if (!fees.Configured) return "";
+        var text = "💶 *Quote di partecipazione*\n"
+            + $"👤 Adulti: {Number(fees.Adults)} · 🧒 Bambini: {Number(fees.Children)} · 🎟️ Con supplemento: {Number(fees.WithSurcharge)}\n"
+            + $"💰 Totale: {Eur(fees.Total)}";
+        if (fees.Pending > 0)
+            text += $"\n⚠️ Da definire: {Number(fees.Pending)} (supplemento non addebitato)";
+        return text;
     }
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);

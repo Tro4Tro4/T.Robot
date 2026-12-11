@@ -20,6 +20,7 @@ internal sealed class AttendanceQuestionOptionConfiguration : IEntityTypeConfigu
     {
         LocalMapping.Record(b, "AttendanceQuestionOptions");
         b.Property(x => x.Text).HasMaxLength(60).IsRequired();
+        b.Property(x => x.Surcharge).HasPrecision(12, 2).HasDefaultValue(0m);
         b.HasOne<AttendanceQuestion>().WithMany().HasForeignKey(x => x.QuestionId).OnDelete(DeleteBehavior.Restrict);
         b.HasIndex(x => new { x.QuestionId, x.Position }).IsUnique();
     }

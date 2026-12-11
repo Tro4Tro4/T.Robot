@@ -1,5 +1,6 @@
 @model TRobot.Application.WhatsApp.AttendanceOverview
 @using TRobot.Domain
+@using TRobot.Web.Models
 @{
     ViewData["Title"] = "Soggiorni";
     // Evento di un solo giorno con date fisse (si va e si torna): il soggiorno non ha senso e non viene mostrato.
@@ -53,10 +54,22 @@
         {
             <div class="mb-3">
                 <h3 class="h5">@question.Text @if (!question.IsActive) { <span class="badge text-bg-secondary">Disattivata</span> }</h3>
-                <ul>
+                <ul class="list-unstyled">
                     @foreach (var option in question.Options)
                     {
-                        <li><strong>@option.Text</strong> · @option.People.Count@(option.People.Count > 0 ? ": " + string.Join(", ", option.People) : "")</li>
+                        <li class="mb-1">
+                            <strong>@option.Text</strong> · @option.People.Count@(option.People.Count > 0 ? ": " + string.Join(", ", option.People) : "")
+                            @if (option.Surcharge > 0m) { <span class="badge text-bg-info">+@AccountingInput.Money(option.Surcharge) EUR</span> }
+                            <form asp-action="OptionCost" method="post" class="d-inline-flex gap-1 ms-2 align-items-center">
+                                <input type="hidden" name="EventId" value="@Model.EventId" />
+                                <input type="hidden" name="OptionId" value="@option.Id" />
+                                <input type="hidden" name="Revision" value="@option.Revision" />
+                                <input type="hidden" name="Confirmed" value="true" />
+                                <label class="visually-hidden" for="option-cost-@option.Id">Costo EUR della risposta</label>
+                                <input id="option-cost-@option.Id" class="form-control form-control-sm" style="max-width: 7rem" name="Surcharge" inputmode="decimal" maxlength="20" value="@AccountingInput.Money(option.Surcharge)" required />
+                                <button class="btn btn-outline-secondary btn-sm" type="submit">Salva costo</button>
+                            </form>
+                        </li>
                     }
                 </ul>
                 @if (question.IsActive && confirmed.Length > 0)
@@ -114,6 +127,46 @@
         <button class="btn btn-primary" type="submit">Aggiungi domanda</button>
     </form>
 </section>
+@{ var fees = Model.ParticipationFees; }
+<section class="card card-body mb-4" aria-labelledby="fees-title">
+    <h2 id="fees-title" class="h4">Quote di partecipazione</h2>
+    <p>Unico punto di configurazione degli importi. Il totale si calcola dalle presenze confermate: quota adulto o bambino secondo la classificazione del nucleo attivo, piu' la somma dei costi delle risposte date a ogni domanda (si impostano nella sezione Domande aggiuntive, accanto a ogni risposta). Se manca la risposta a una domanda con costi, il supplemento non viene addebitato e la persona risulta da definire. I totali non vengono salvati: si aggiornano da soli dopo una presenza, una risposta o un <code>!presenza modifica</code>. Gli importi individuali restano su questo sito.</p>
+    <form asp-action="Fees" method="post">
+        <input type="hidden" name="EventId" value="@Model.EventId" />
+        <input type="hidden" name="Revision" value="@(fees?.SettingsRevision ?? 0)" />
+        <div class="row g-2">
+            <div class="col-md-4">
+                <label class="form-label" for="fee-adult">Quota adulto EUR</label>
+                <input id="fee-adult" class="form-control" name="Adult" inputmode="decimal" maxlength="20" value="@AccountingInput.Money(fees?.AdultAmount ?? 0m)" required />
+            </div>
+            <div class="col-md-4">
+                <label class="form-label" for="fee-child">Quota bambino EUR</label>
+                <input id="fee-child" class="form-control" name="Child" inputmode="decimal" maxlength="20" value="@AccountingInput.Money(fees?.ChildAmount ?? 0m)" required />
+            </div>
+        </div>
+        <div class="form-check my-2"><input id="fees-confirm" class="form-check-input" type="checkbox" name="Confirmed" value="true" required /><label for="fees-confirm" class="form-check-label">Confermo le quote</label></div>
+        <button class="btn btn-primary" type="submit">Salva quote</button>
+    </form>
+    @if (fees is null || !fees.Configured)
+    {
+        <p class="mt-3 mb-0">Nessuna quota impostata: i totali restano a zero finche non salvi gli importi.</p>
+    }
+    else
+    {
+        <p class="mt-3">Totale: <strong id="participation-total">@AccountingInput.Money(fees.Total)</strong> EUR · @fees.Adults adulti · @fees.Children bambini · @fees.WithSurcharge con supplemento@(fees.Pending > 0 ? $" · {fees.Pending} da definire" : "") · Forse @fees.Undecided (esclusi) · Assenti @fees.Absent (esclusi)</p>
+        @if (fees.Pending > 0) { <p>Per @fees.Pending confermati manca la risposta a una domanda con costi: il supplemento non e' stato addebitato, il totale e' provvisorio.</p> }
+        <div class="table-responsive" role="region" aria-label="Quote di partecipazione per persona, tabella scorrevole" tabindex="0"><table class="table table-sm">
+            <thead><tr><th scope="col">Persona</th><th scope="col">Tipo</th><th scope="col">Supplemento EUR</th><th scope="col">Quota EUR</th><th scope="col">Note</th></tr></thead>
+            <tbody>
+            @foreach (var line in fees.Lines)
+            {
+                <tr data-person-id="@line.PersonId"><td>@line.Name</td><td>@(line.IsChild ? "Bambino" : "Adulto")</td><td>@(line.HasSurcharge ? AccountingInput.Money(line.Surcharge) : "-")</td><td><strong>@AccountingInput.Money(line.Amount)</strong></td><td>@line.Note</td></tr>
+            }
+            </tbody>
+        </table></div>
+    }
+</section>
+
 <section class="mb-4" aria-labelledby="pending-title">
     <h2 id="pending-title" class="h4">Da completare · @Model.Pending.Count</h2>
     @if (!Model.Collection.AskStayDates && Model.People.Any(x => x.Status == ParticipationStatus.Confirmed && x.Stay is null))

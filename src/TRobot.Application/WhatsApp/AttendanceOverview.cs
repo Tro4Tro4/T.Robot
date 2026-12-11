@@ -1,3 +1,4 @@
+using TRobot.Application.Attendance;
 using TRobot.Domain;
 
 namespace TRobot.Application.WhatsApp;
@@ -6,7 +7,7 @@ public sealed record AttendanceStayRow(Guid PersonId, string Name, Participation
 public sealed record AttendanceDailyCount(DateOnly Day, int People);
 public sealed record AttendanceOverview(Guid EventId, string EventName, IReadOnlyList<AttendanceStayRow> People,
     IReadOnlyList<AttendanceDailyCount> Days, AttendanceCollectionInfo Collection,
-    IReadOnlyList<AttendanceQuestionView>? Questions = null)
+    IReadOnlyList<AttendanceQuestionView>? Questions = null, ParticipationFeeOverview? ParticipationFees = null)
 {
     public IReadOnlyList<AttendanceStayRow> Pending => People.Where(p => p.Status is ParticipationStatus.NoResponse or ParticipationStatus.Undecided
         || p.Status == ParticipationStatus.Confirmed && p.Stay is null).ToArray();
@@ -28,6 +29,7 @@ public sealed partial class WhatsAppService
             .GroupBy(day => day).OrderBy(g => g.Key).Select(g => new AttendanceDailyCount(g.Key, g.Count())).ToArray();
         var collection = await AttendanceCollectionInfoAsync(eventId, ct);
         await operations.AuthorizeAsync(actorId, eventId, ct);
-        return new(eventId, ev.Name, rows, counts, collection, await AttendanceQuestionViewsAsync(eventId, ct));
+        return new(eventId, ev.Name, rows, counts, collection, await AttendanceQuestionViewsAsync(eventId, ct),
+            await ParticipationFeeService.ComputeAsync(store, eventId, ct));
     }
 }

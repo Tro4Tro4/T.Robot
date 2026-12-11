@@ -84,6 +84,7 @@ builder.Services.AddScoped<IOrganizerAccountStore, OrganizerAccountStore>();
 builder.Services.AddScoped<AccountService>();
 builder.Services.AddScoped<AccountingService>();
 builder.Services.AddScoped<TRobot.Application.Lodging.AccommodationCostService>();
+builder.Services.AddScoped<TRobot.Application.Attendance.ParticipationFeeService>();
 builder.Services.AddScoped<IEventManagementStore, EventManagementStore>();
 builder.Services.AddScoped<EventManagementService>();
 builder.Services.AddScoped<ParticipantNameService>();

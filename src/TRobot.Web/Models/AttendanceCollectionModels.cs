@@ -46,6 +46,28 @@ public sealed class AttendanceAnswerInput
     public bool Confirmed { get; set; }
 }
 
+public sealed class AttendanceFeesInput
+{
+    [BindRequired] public Guid EventId { get; set; }
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(20),
+        System.ComponentModel.DataAnnotations.RegularExpression(AccountingInput.AmountPattern)] public string Adult { get; set; } = "";
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(20),
+        System.ComponentModel.DataAnnotations.RegularExpression(AccountingInput.AmountPattern)] public string Child { get; set; } = "";
+    [BindRequired] public int Revision { get; set; }
+    public bool Confirmed { get; set; }
+}
+
+public sealed class AttendanceOptionCostInput
+{
+    [BindRequired] public Guid EventId { get; set; }
+    [BindRequired] public Guid OptionId { get; set; }
+    /// <summary>Costo aggiuntivo della risposta in EUR; zero significa nessun supplemento.</summary>
+    [System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(20),
+        System.ComponentModel.DataAnnotations.RegularExpression(AccountingInput.AmountPattern)] public string Surcharge { get; set; } = "";
+    [BindRequired] public int Revision { get; set; }
+    public bool Confirmed { get; set; }
+}
+
 public sealed class AttendanceCompleteFixedStaysInput
 {
     [BindRequired] public Guid EventId { get; set; }

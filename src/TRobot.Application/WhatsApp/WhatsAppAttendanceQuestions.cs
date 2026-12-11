@@ -3,7 +3,8 @@ using TRobot.Domain;
 
 namespace TRobot.Application.WhatsApp;
 
-public sealed record AttendanceQuestionOptionView(Guid Id, string Text, IReadOnlyList<string> People);
+public sealed record AttendanceQuestionOptionView(Guid Id, string Text, IReadOnlyList<string> People,
+    decimal Surcharge = 0m, int Revision = 0);
 public sealed record AttendanceAnswerView(Guid PersonId, Guid OptionId);
 public sealed record AttendanceQuestionView(Guid Id, string Text, bool IsActive, int Revision,
     IReadOnlyList<AttendanceQuestionOptionView> Options, IReadOnlyList<AttendanceAnswerView> Answers);
@@ -121,7 +122,7 @@ public sealed partial class WhatsAppService
         return questions.Select(q => new AttendanceQuestionView(q.Id, q.Text, q.IsActive, q.Revision,
             options.Where(o => o.QuestionId == q.Id).OrderBy(o => o.Position).Select(o => new AttendanceQuestionOptionView(o.Id, o.Text,
                 answers.Where(a => a.QuestionId == q.Id && a.OptionId == o.Id && confirmed.ContainsKey(a.PersonId))
-                    .Select(a => confirmed[a.PersonId]).Order(StringComparer.CurrentCultureIgnoreCase).ToArray())).ToArray(),
+                    .Select(a => confirmed[a.PersonId]).Order(StringComparer.CurrentCultureIgnoreCase).ToArray(), o.Surcharge, o.Revision)).ToArray(),
             answers.Where(a => a.QuestionId == q.Id && confirmed.ContainsKey(a.PersonId))
                 .Select(a => new AttendanceAnswerView(a.PersonId, a.OptionId)).ToArray())).ToArray();
     }

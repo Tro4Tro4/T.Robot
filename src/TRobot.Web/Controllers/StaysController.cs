@@ -1,11 +1,12 @@
 using Microsoft.AspNetCore.Mvc;
+using TRobot.Application.Attendance;
 using TRobot.Application.WhatsApp;
 using TRobot.Web.Models;
 
 namespace TRobot.Web.Controllers;
 
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-public sealed class StaysController(WhatsAppService service) : LocalControllerBase
+public sealed class StaysController(WhatsAppService service, ParticipationFeeService fees) : LocalControllerBase
 {
     [HttpGet]
     public Task<IActionResult> Index(Guid eventId, CancellationToken ct) => ExecuteAsync(async () =>
@@ -50,6 +51,25 @@ public sealed class StaysController(WhatsAppService service) : LocalControllerBa
         var changed = await service.SaveAttendanceAnswerAsync(ActorId, input.EventId, input.PersonId, input.QuestionId,
             input.OptionId, input.Confirmed, ct);
         TempData["EventNotice"] = changed ? "Risposta registrata dal portale." : "Risposta gia' uguale: nessuna modifica.";
+        return RedirectToAction(nameof(Index), new { input.EventId });
+    });
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> Fees(AttendanceFeesInput input, CancellationToken ct) => ExecuteAsync(async () =>
+    {
+        if (!ModelState.IsValid) return BadRequest("Controlla gli importi in EUR: punto o virgola, massimo due decimali.");
+        await fees.SetFeesAsync(ActorId, input.EventId, AccountingInput.Number(input.Adult), AccountingInput.Number(input.Child),
+            input.Revision, input.Confirmed, ct);
+        TempData["EventNotice"] = "Quote di partecipazione salvate.";
+        return RedirectToAction(nameof(Index), new { input.EventId });
+    });
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> OptionCost(AttendanceOptionCostInput input, CancellationToken ct) => ExecuteAsync(async () =>
+    {
+        if (!ModelState.IsValid) return BadRequest("Controlla il costo della risposta in EUR: punto o virgola, massimo due decimali.");
+        await fees.SetOptionCostAsync(ActorId, input.EventId, input.OptionId, AccountingInput.Number(input.Surcharge), input.Revision, input.Confirmed, ct);
+        TempData["EventNotice"] = "Costo della risposta salvato.";
         return RedirectToAction(nameof(Index), new { input.EventId });
     });
 

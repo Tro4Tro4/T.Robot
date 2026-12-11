@@ -28,19 +28,27 @@ public sealed class AttendanceQuestion : ILocalRecord
 public sealed class AttendanceQuestionOption : ILocalRecord
 {
     private AttendanceQuestionOption() { }
-    public AttendanceQuestionOption(Guid eventId, Guid questionId, string text, int position)
+    public AttendanceQuestionOption(Guid eventId, Guid questionId, string text, int position, decimal surcharge = 0m)
     {
         EventId = Guard.Id(eventId, nameof(eventId)); QuestionId = Guard.Id(questionId, nameof(questionId));
         Text = Guard.Text(text, 60, nameof(text));
         if (position < 0) throw new ArgumentOutOfRangeException(nameof(position));
-        Position = position;
+        Position = position; Surcharge = ParticipationFeeRules.Amount(surcharge);
     }
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid EventId { get; private set; }
     public Guid QuestionId { get; private set; }
     public string Text { get; private set; } = null!;
     public int Position { get; private set; }
+    /// <summary>Costo aggiuntivo in EUR di questa risposta: zero significa nessun supplemento.</summary>
+    public decimal Surcharge { get; private set; }
     public int Revision { get; private set; }
+    public bool SetSurcharge(decimal surcharge)
+    {
+        ParticipationFeeRules.Amount(surcharge);
+        if (Surcharge == surcharge) return false;
+        Surcharge = surcharge; Revision++; return true;
+    }
 }
 
 /// <summary>Ultima risposta di una persona a una domanda; una sola riga per persona e domanda.</summary>
