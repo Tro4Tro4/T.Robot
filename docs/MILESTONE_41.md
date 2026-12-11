@@ -1,6 +1,6 @@
 # Milestone 41 - Quote di partecipazione per evento
 
-Data: 11 dicembre 2026. Incremento locale, non rilasciato.
+Data: 11 dicembre 2026. Rilasciato su Google Cloud l'11 dicembre 2026 con la release `quote-partecipazione-20261211-x64` (commit `2fed2c0`).
 
 ## Obiettivo
 
@@ -49,9 +49,17 @@ Importi con massimo due decimali e tetto di 100.000 EUR. Salvataggi solo da orga
 
 Build 0 errori (restano gli avvisi NU1902/NU1903 su Identity 10.0.6 gia' noti). Test mirati su quote, costi, riepiloghi, soggiorni, presenze e migrazioni: 168 superati. Suite completa: **772/772 superati**, uscita 0, 10 m 53 s (5 test nuovi rispetto ai 767 precedenti).
 
+## Rilascio su Google Cloud
+
+- Release `quote-partecipazione-20261211-x64`, solo Web (227 file), commit `2fed2c0`, unita a `main` in fast-forward e pubblicata su GitHub.
+- Migrazione `20261211170724_ParticipationFees` da `20261203221404_AccommodationExtraCharges`: colonna `Surcharge` con default e tabella `ParticipationFeeSettings`. Solo istruzioni additive, nessuna ricostruzione, nessun `--allow-changes`.
+- `activate`: rehearsal sulla copia del backup positivo, migrazione applicata, righe preesistenti conservate, file protetti e identita WhatsApp invariate, gruppo originale riconnesso.
+- `verify`: servizi attivi e abilitati, integrita e foreign key positive, DB a `20261211170724_ParticipationFees` con 62 tabelle, `restarts` a zero per Web e gateway.
+- `smoke.py`: TLS, login, 12 pagine riservate, gateway connesso al gruppo, asset allineati ai sorgenti, 8 GET/POST su moduli sospesi a 404, 3 POST senza antiforgery rifiutati, logout.
+- Bersaglio di rollback: `presenze-costi-20261211-x64` (binari precedenti; lo schema resta migrato, la migrazione e' additiva).
+
 ## Limiti
 
-- Non rilasciato su Google: la produzione resta `presenze-costi-20261211-x64` senza questa migrazione.
-- Non impostati gli importi reali su Vodala 2026: tariffa adulto, tariffa bimbo e costo della risposta "con il gatto" vanno salvati dal portale dopo il rilascio.
+- Non impostati gli importi reali su Vodala 2026: tariffa adulto, tariffa bimbo e costo della risposta "con il gatto" vanno salvati dal portale.
 - Nessun invio WhatsApp reale di prova e nessun salvataggio su dati di produzione.
 - La data di nascita non e' modellata: "bimbo fino a 12 anni" resta la classificazione decisa dall'organizzatore.

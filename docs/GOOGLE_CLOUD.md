@@ -130,6 +130,13 @@ Release `m39-admin-costi-20261210-x64` preparata lo stesso giorno e poi **annull
 - `presenze-costi-20261210-x64` resta in stage su Web e gateway e non va attivato: si puo' rimuovere a mano dalle due cartelle `releases`.
 - Bersaglio di rollback: `costo-20261203b-x64`.
 
+### Stato dopo il rilascio delle quote di partecipazione (11 dicembre 2026)
+
+- Web attivo: `quote-partecipazione-20261211-x64` (commit `2fed2c0`, 227 file). Gateway invariato: `presenze-costi-20261211-x64`.
+- DB operativo portato a `20261211170724_ParticipationFees` con la migrazione additiva `ParticipationFees` (colonna `Surcharge` su `AttendanceQuestionOptions`, tabella `ParticipationFeeSettings`), 62 tabelle. Nessun `--allow-changes`.
+- `activate`: rehearsal sulla copia del backup positivo, righe preesistenti conservate, identita WhatsApp e gruppo invariati. `verify` e `smoke.py` positivi, `restarts` a zero.
+- Bersaglio di rollback: `presenze-costi-20261211-x64` (i binari precedenti restano sul disco; lo schema resta migrato).
+
 La prova di quella migrazione su copia sintetica era comunque positiva: storia avanzata, righe di audit identiche, nessuna tabella persa, hash e conteggi invariati (tranne `__EFMigrationsHistory`), nessuna violazione di foreign key, CHECK di `AccountAudits` esteso a `PasswordReset` e `AdministratorRevoked`. `--allow-changes AccountAudits` non risulta necessario, perche le righe vengono ricostruite identiche e `release.py` lo verifica.
 
 ### Accesso dalla macchina di sviluppo
