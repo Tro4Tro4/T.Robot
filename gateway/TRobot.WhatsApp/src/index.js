@@ -16,6 +16,7 @@ try {
   const gateway = new WhatsAppGateway({ token: config.Token,
     journal: new SendJournal(join(config.StateDirectory, 'send-journal'), config.Token),
     callback: createCallback(config.CallbackUrl, config.Token, undefined, callbackOptions),
+    log: line => { process.stdout.write('T.Robot gateway: ' + line + '\n'); },
     // Importing the HTTP host never opens a WhatsApp socket; only the explicit /connect calls this.
     transportFactory: async handlers => {
       const { createBaileysTransport } = await import('./transport.js');
@@ -25,7 +26,11 @@ try {
   const server = createGatewayServer(gateway, config.Token);
   server.on('error', () => { process.stderr.write('T.Robot gateway: local_listener_unavailable\n'); process.exitCode = 1; });
   server.listen(5240, '127.0.0.1', () => process.stdout.write('T.Robot gateway HTTP locale pronto; WhatsApp non collegato.\n'));
-  const shutdown = () => { gateway.disconnect(); server.close(); };
+  const shutdown = () => {
+    gateway.disconnect(); server.close();
+    // Credentials are saved by now; a lingering socket must not reach the systemd SIGKILL.
+    setTimeout(() => process.exit(process.exitCode ?? 0), 10000).unref();
+  };
   process.once('SIGINT', shutdown); process.once('SIGTERM', shutdown);
   const fatal = () => {
     process.stderr.write('T.Robot gateway: dependency_failure\n');

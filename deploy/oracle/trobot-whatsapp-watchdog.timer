@@ -1,0 +1,11 @@
+[Unit]
+Description=Check the T.Robot WhatsApp connection every two minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=2min
+AccuracySec=10s
+Unit=trobot-whatsapp-watchdog.service
+
+[Install]
+WantedBy=timers.target

@@ -78,7 +78,10 @@ export async function createBaileysTransport(stateDirectory, handlers, injected)
     });
   };
   const onMessages = batch => {
-    if (!closed && batch?.type === 'notify') handlers.messages(batch);
+    if (closed) return;
+    if (batch?.type === 'notify') { handlers.messages(batch); return; }
+    const count = (batch?.messages ?? []).filter(message => !message?.key?.fromMe).length;
+    if (batch?.type === 'append' && count) handlers.deferred?.(count);
   };
   const onUpdate = update => {
     if (closed) return;
@@ -90,6 +93,7 @@ export async function createBaileysTransport(stateDirectory, handlers, injected)
     }
     if (update.connection) {
       handlers.update({ connection: update.connection,
+        statusCode: update.lastDisconnect?.error?.output?.statusCode,
         loggedOut: update.lastDisconnect?.error?.output?.statusCode === lib.DisconnectReason.loggedOut });
     }
   };

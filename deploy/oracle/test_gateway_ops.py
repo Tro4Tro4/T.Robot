@@ -162,6 +162,7 @@ class RecoveryTests(unittest.TestCase):
         self.assertEqual(0, ops.main())
         self.assertEqual({'groupIds': [BINDING[2], other[2]]}, self.calls[-1][1])
         self.assertNotIn(other[2], self.output.getvalue())
+        self.assertIn('1 approved group(s) unavailable', self.output.getvalue())
 
     def test_missing_binding_or_session_skips_successfully(self):
         self.binding.return_value = []
@@ -194,9 +195,23 @@ class RecoveryTests(unittest.TestCase):
                 self.health = 'qr'
             return result
         self.request.side_effect = qr
-        self.assertEqual(1, ops.main())
+        self.assertEqual(ops.MANUAL_SETUP, ops.main())
         self.assertEqual('/disconnect', self.calls[-1][0])
         self.assertFalse(any(path == '/groups' for path, _ in self.calls))
+
+    def test_refused_session_has_its_own_exit_status(self):
+        for code, expected in [('session_logged_out', ops.MANUAL_SETUP), ('auth_state_unavailable', ops.MANUAL_SETUP),
+                               ('reconnect_exhausted', 1)]:
+            with self.subTest(code=code):
+                self.health = 'disconnected'
+                def refused(secret, path, payload=None):
+                    result = self.gateway(secret, path, payload)
+                    if path == '/connect':
+                        self.health = 'error'
+                    return {**result, 'status': self.health, 'errorCode': code if self.health == 'error' else None}
+                self.request.side_effect = refused
+                self.assertEqual(expected, ops.main())
+                self.assertEqual('/disconnect', self.calls[-1][0])
 
     def test_disconnect_failure_stops_gateway_without_exception_details(self):
         self.binding.side_effect = [[BINDING], [BINDING], []]

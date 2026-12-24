@@ -47,8 +47,9 @@ export function extractPlainText(content) {
 }
 
 export class WhatsAppGateway {
-  constructor({ transportFactory, journal, token, callback, now = () => Date.now(), timers = globalThis }) {
-    Object.assign(this, { transportFactory, journal, token, callback, now, timers });
+  constructor({ transportFactory, journal, token, callback, now = () => Date.now(), timers = globalThis, log = () => {} }) {
+    Object.assign(this, { transportFactory, journal, token, callback, now, timers, log });
+    this.opened = false; this.logWindow = { until: 0, lines: 0 };
     this.status = 'disconnected'; this.errorCode = null; this.qrDataUrl = null;
     this.activeGroupIds = new Set(); this.unavailableGroupIds = new Set();
     this.routingEpoch = 0; this.activation = 0; this.socket = null;
@@ -64,11 +65,19 @@ export class WhatsAppGateway {
   }
   health() { return { status: this.status, qrDataUrl: this.qrDataUrl,
     activeGroupIds: [...this.activeGroupIds], unavailableGroupIds: [...this.unavailableGroupIds],
-    errorCode: this.errorCode, diagnostics: { ...this.diagnostics } }; }
+    errorCode: this.errorCode, reconnecting: this.reconnect !== null, diagnostics: { ...this.diagnostics } }; }
   count(name) { this.diagnostics[name] = Math.min(Number.MAX_SAFE_INTEGER, this.diagnostics[name] + 1); }
+  // Fixed vocabulary only: no IDs, JIDs, names, text or exception details can reach the log.
+  note(event, reason = null, isPrivate = null) {
+    const now = this.now();
+    if (now >= this.logWindow.until) this.logWindow = { until: now + 60000, lines: 0 };
+    if (++this.logWindow.lines > 30) return;
+    this.log(event + (reason === null ? '' : ' motivo=' + reason)
+      + (isPrivate === null ? '' : ' ambito=' + (isPrivate ? 'privato' : 'gruppo')));
+  }
   async connect() {
     if (this.requested && ['connecting', 'qr', 'connected'].includes(this.status)) return this.health();
-    this.requested = true; this.retries = 0;
+    this.requested = true; this.retries = 0; this.opened = false;
     if (this.reconnect) this.timers.clearTimeout(this.reconnect);
     this.reconnect = null;
     await this.startSocket();
@@ -94,7 +103,9 @@ export class WhatsAppGateway {
     try {
       const socket = await this.transportFactory({
         update: update => this.connectionUpdate(epoch, update),
-        messages: batch => this.incoming(epoch, batch)
+        messages: batch => this.incoming(epoch, batch),
+        // WhatsApp marks what was sent while offline: it is never executed, but it must be visible.
+        deferred: count => { if (epoch === this.epoch) this.note('messaggi_arretrati_scartati', String(Number(count) || 0)); }
       });
       if (!this.requested || epoch !== this.epoch) { await socket.close(); return; }
       this.socket = socket;
@@ -107,27 +118,31 @@ export class WhatsAppGateway {
     if (update.qrDataUrl) { this.status = 'qr'; this.qrDataUrl = update.qrDataUrl; }
     if (update.connection === 'open') {
       this.status = 'connected'; this.qrDataUrl = null; this.errorCode = null; this.retries = 0;
+      this.opened = true; this.log('connesso');
     }
     if (update.connection === 'close') {
       // Invalidate every pending callback/reaction from the closed socket immediately.
       this.epoch++;
       this.closeTransport(this.socket); this.socket = null; this.qrDataUrl = null; this.status = 'disconnected';
+      // Outside the per-minute cap: discarded chat commands must not hide a disconnection.
+      this.log('connessione_chiusa motivo=' + (Number.isInteger(update.statusCode) ? update.statusCode : 'sconosciuto'));
       if (update.loggedOut || update.fatalCode === 'auth_state_unavailable') {
         this.requested = false; this.status = 'error';
         this.errorCode = update.loggedOut ? 'session_logged_out' : 'auth_state_unavailable'; return;
       }
-      if (++this.retries > 5) {
+      // A connection that already worked keeps retrying slowly; a failed pairing stays bounded.
+      if (++this.retries > 5 && !this.opened) {
         this.requested = false; this.status = 'error'; this.errorCode = 'reconnect_exhausted'; return;
       }
       this.reconnect = this.timers.setTimeout(() => {
         this.reconnect = null;
         if (this.requested) void this.startSocket();
-      }, Math.min(1000 * 2 ** (this.retries - 1), 16000));
+      }, this.retries <= 5 ? 1000 * 2 ** (this.retries - 1) : Math.min(60000 * 2 ** (this.retries - 6), 300000));
       this.reconnect.unref?.();
     }
   }
   disconnect() {
-    this.requested = false; this.epoch++;
+    this.requested = false; this.opened = false; this.epoch++;
     if (this.reconnect) this.timers.clearTimeout(this.reconnect);
     this.reconnect = null;
     this.closeTransport(this.socket); this.socket = null;
@@ -205,7 +220,10 @@ export class WhatsAppGateway {
     while (this.rates.size >= 1000) this.rates.delete(this.rates.keys().next().value);
   }
   incoming(epoch, batch) {
-    if (epoch !== this.epoch || this.status !== 'connected' || batch?.type !== 'notify' || this.activeGroupIds.size === 0) return;
+    if (epoch !== this.epoch || batch?.type !== 'notify') return;
+    if (this.status !== 'connected' || this.activeGroupIds.size === 0) {
+      this.note('messaggi_scartati', this.status !== 'connected' ? 'non_connesso' : 'nessun_gruppo_attivo'); return;
+    }
     this.count('notifyBatches');
     for (const message of batch.messages ?? []) {
       this.count('received');
@@ -219,23 +237,41 @@ export class WhatsAppGateway {
         || (!isPrivate && !key?.participant)
         || typeof key.id !== 'string' || !key.id || key.id.length > 200 || !Number.isSafeInteger(timestamp) || timestamp <= 0
         || timestamp * 1000 < Math.max(this.activation, this.socketStarted) - 999
-        || timestamp * 1000 < now - 120000 || timestamp * 1000 > now + 30000) { this.count('contextRejected'); continue; }
+        || timestamp * 1000 < now - 120000 || timestamp * 1000 > now + 30000) {
+        this.count('contextRejected');
+        if (!key?.fromMe && (isPrivate || this.activeGroupIds.has(groupId)))
+          this.note('messaggio_scartato', Number.isSafeInteger(timestamp) && timestamp > 0 ? 'orario_non_valido_o_vecchio' : 'incompleto', isPrivate);
+        continue;
+      }
       const text = extractPlainText(message.message);
-      if (text === null) { this.count('envelopeRejected'); continue; }
+      if (text === null) {
+        this.count('envelopeRejected');
+        // Media and reactions are normal chat; only a failed decryption can hide a command.
+        if (message.messageStubType === 2) this.note('messaggio_scartato', 'non_decifrato', isPrivate);
+        continue;
+      }
+      // Ordinary chat is never logged, not even as an event: only texts written as commands.
+      const isCommand = text.trimStart().startsWith('!');
       // Only Application knows whether this sender has an authorized attendance dialog.
       // Trim solely for candidate recognition; preserve the exact text in the callback.
       if (isPrivate ? (!text.trim() || text.length > 300) : (text.length > 100 || (!/^!(?:presenza|aiuto|menu|todo|riepilogo|porto|prendo|fatto|conferma|annulla)(?:\s|$)/i.test(text)
         && !/^!(?:proponi|preferenze|costo)$/i.test(text.trim())
-        && !/^(?:\d{1,2}[/\.\-]\d{1,2}(?:[/\.\-]\d{4})?|\d{1,3}|s[iì]|no)$/i.test(text.trim())))) { this.count('commandRejected'); continue; }
+        && !/^(?:\d{1,2}[/\.\-]\d{1,2}(?:[/\.\-]\d{4})?|\d{1,3}|s[iì]|no)$/i.test(text.trim())))) {
+        this.count('commandRejected'); if (isCommand) this.note('comando_scartato', 'non_riconosciuto', isPrivate); continue;
+      }
       const senderIds = [...new Set((isPrivate ? [remoteJid, key.remoteJidAlt] : [key.participant, key.participantAlt]).map(normalizeSender).filter(Boolean))];
-      if (!senderIds.length) { this.count('senderRejected'); continue; }
+      if (!senderIds.length) { this.count('senderRejected'); if (isCommand) this.note('comando_scartato', 'mittente_non_valido', isPrivate); continue; }
       this.trimCaches(now);
       const seenId = this.digest('incoming:' + remoteJid + ':' + key.id);
-      if (this.seen.has(seenId) || this.queued >= 50) { this.count('duplicateOrBusy'); continue; }
+      if (this.seen.has(seenId) || this.queued >= 50) {
+        this.count('duplicateOrBusy'); if (isCommand) this.note('comando_scartato', 'duplicato_o_coda_piena', isPrivate); continue;
+      }
       // Each event has its own group budget; private dialogs keep a separate per-sender budget.
       const sender = this.digest((isPrivate ? 'private-sender:' : groupId + ':sender:') + senderIds[0]);
       const rate = this.rates.get(sender) ?? { count: 0, until: now + 60000 };
-      if (rate.count >= (isPrivate ? 15 : 6)) { this.count('rateRejected'); continue; }
+      if (rate.count >= (isPrivate ? 15 : 6)) {
+        this.count('rateRejected'); if (isCommand) this.note('comando_scartato', 'troppi_messaggi', isPrivate); continue;
+      }
       rate.count++; this.rates.set(sender, rate); this.seen.set(seenId, now + 600000);
       this.queued++;
       this.count('queued');
@@ -243,17 +279,25 @@ export class WhatsAppGateway {
       const payload = { groupId, senderIds, messageId: key.id, text, timestampUnixSeconds: timestamp, isPrivate };
       this.callbackTail = this.callbackTail.then(async () => {
         if (epoch !== this.epoch || routingEpoch !== this.routingEpoch || socket !== this.socket
-          || (!isPrivate && !this.activeGroupIds.has(groupId))) return;
+          || (!isPrivate && !this.activeGroupIds.has(groupId))) {
+          if (isCommand) this.note('comando_scartato', 'connessione_cambiata', isPrivate); return;
+        }
         this.count('callbackAttempts');
         let result;
         try { result = validateCallback(await this.callback(payload)); }
-        catch { this.count('callbackFailed'); return; }
+        catch (error) {
+          this.count('callbackFailed');
+          const reason = error?.reason;
+          this.note('sito_non_ha_elaborato', typeof reason === 'string' && /^(?:http_\d{3}|tempo_scaduto|rete)$/.test(reason) ? reason : 'errore', isPrivate);
+          return;
+        }
         // Private text can only go back to the verified author of this message.
         // Application owns persisted dialog authorization and its five-minute expiry.
         if ((isPrivate && !result.replyPrivately && result.replyText !== null)
           || (result.replyPrivately && !isPrivate && !/^!(?:proponi|preferenze|costo)$/i.test(text.trim()))) {
-          this.count('callbackFailed'); return;
+          this.count('callbackFailed'); this.note('sito_non_ha_elaborato', 'risposta_non_ammessa', isPrivate); return;
         }
+        if (isCommand) this.note(result.handled ? 'comando_elaborato' : 'comando_ignorato_dal_sito', null, isPrivate);
         this.count(result?.handled ? 'callbackHandled' : 'callbackIgnored');
         if (result?.duplicate) this.count('callbackDuplicate');
         if (result.handled && !result.duplicate && result.replyText !== null) {

@@ -35,6 +35,8 @@ NODE = pathlib.Path('/opt/node/node-v24.22.0-linux-x64/bin/node')
 CREDS = pathlib.Path('/var/lib/trobot-whatsapp/state/auth/creds.json')
 PROTECTED = ('/etc/trobot', '/etc/trobot-whatsapp', '/var/lib/trobot/keys')
 SERVICES = ('trobot.service', 'trobot-whatsapp.service', 'caddy.service', 'trobot-backup.timer')
+WATCHDOG = 'trobot-whatsapp-watchdog'
+UNITS = pathlib.Path('/etc/systemd/system')
 LOCK = pathlib.Path('/run/lock/trobot-release.lock')
 REMOVED_SCENARIO = 'ce014f6d-1a90-4388-b187-771235bcb918'
 NAME_PATTERN = re.compile(r'[a-z0-9][a-z0-9.-]{2,62}')
@@ -53,6 +55,26 @@ def run(*args, timeout=180):
 
 def active(unit):
     return subprocess.run(['systemctl', 'is-active', '--quiet', unit], capture_output=True, timeout=10).returncode == 0
+
+
+def watchdog_installed():
+    return (UNITS / (WATCHDOG + '.timer')).exists()
+
+
+def pause_watchdog():
+    """The automatic check must never start the gateway while a release changes files or schema."""
+    if watchdog_installed():
+        run('systemctl', 'stop', WATCHDOG + '.timer')
+        run('systemctl', 'stop', WATCHDOG + '.service')
+
+
+def resume_watchdog():
+    # Never a reason to roll back or stop a working gateway: verify reports a missing timer.
+    if watchdog_installed():
+        try:
+            subprocess.run(['systemctl', 'start', WATCHDOG + '.timer'], capture_output=True, timeout=45, check=False)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def digest(path):
@@ -494,6 +516,7 @@ def activate(args):
     signal.signal(signal.SIGHUP, interrupt)
     try:
         save()
+        pause_watchdog()
         run('systemctl', 'stop', 'trobot-backup.timer')
         if active('trobot-backup.service'):
             raise RuntimeError('backup_running')
@@ -555,6 +578,7 @@ def activate(args):
         for number in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
             signal.signal(number, signal.SIG_IGN)  # let the rollback finish
         try:
+            pause_watchdog()
             if stopped:
                 for unit in ('trobot-backup.timer', 'trobot-whatsapp-resume.service',
                              'trobot-whatsapp.service', 'trobot.service'):
@@ -572,15 +596,19 @@ def activate(args):
                 start_and_verify()
                 report.update(rolled_back=True, gateway_connected=True)
             run('systemctl', 'start', 'trobot-backup.timer')
+            resume_watchdog()
         except BaseException:
             # Fail closed: never leave an unverified gateway or backup cycle running.
-            for unit in ('trobot-backup.timer', 'trobot-whatsapp-resume.service', 'trobot-whatsapp.service'):
+            for unit in (WATCHDOG + '.timer', WATCHDOG + '.service', 'trobot-backup.timer',
+                         'trobot-whatsapp-resume.service', 'trobot-whatsapp.service'):
                 subprocess.run(['systemctl', 'stop', unit], capture_output=True, timeout=45, check=False)
             report['rollback_failed'] = True
             raise
         finally:
             save()
         raise
+    # After the last step that can trigger a rollback.
+    resume_watchdog()
     print(json.dumps({key: value for key, value in report.items() if key not in ('backup', 'history_before', 'history_after')}))
 
 
@@ -597,6 +625,8 @@ def verify(args):
     for unit in SERVICES:
         if not active(unit) or run('systemctl', 'is-enabled', unit) != 'enabled':
             raise RuntimeError('service_not_ready:' + unit)
+    if watchdog_installed() and not active(WATCHDOG + '.timer'):
+        raise RuntimeError('watchdog_not_active')
     module = recovery()
     binding = module.binding()
     if not binding or not gateway_health(module, binding):

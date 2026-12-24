@@ -11,7 +11,8 @@ namespace TRobot.Web.Controllers;
 
 [ApiController, AllowAnonymous, Route("internal/whatsapp/incoming")]
 [ResponseCache(Duration = 0, Location = ResponseCacheLocation.None, NoStore = true)]
-public sealed class WhatsAppIncomingController(WhatsAppService service, WhatsAppGatewayOptions options) : ControllerBase
+public sealed class WhatsAppIncomingController(WhatsAppService service, WhatsAppGatewayOptions options,
+    ILogger<WhatsAppIncomingController>? logger = null) : ControllerBase
 {
     [HttpPost, RequestSizeLimit(8192), EnableRateLimiting("whatsapp-incoming")]
     public async Task<IActionResult> Incoming(WhatsAppIncoming input, CancellationToken ct)
@@ -24,8 +25,11 @@ public sealed class WhatsAppIncomingController(WhatsAppService service, WhatsApp
         if (options.Token.Length != 64 || header.Length != expected.Length
             || !CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(header), Encoding.UTF8.GetBytes(expected))) return Unauthorized();
         try { return Ok(await service.IncomingAsync(input, ct)); }
-        catch (LocalAccessException) { return StatusCode(403); }
-        catch (LocalConflictException) { return Conflict(new { handled = false, duplicate = false, reaction = (string?)null }); }
-        catch (LocalValidationException) { return BadRequest(new { handled = false, duplicate = false, reaction = (string?)null }); }
+        catch (LocalAccessException) { Rejected("accesso"); return StatusCode(403); }
+        catch (LocalConflictException) { Rejected("conflitto"); return Conflict(new { handled = false, duplicate = false, reaction = (string?)null }); }
+        catch (LocalValidationException) { Rejected("validazione"); return BadRequest(new { handled = false, duplicate = false, reaction = (string?)null }); }
     }
+
+    // Solo una categoria fissa: il messaggio dell'eccezione, il testo e il mittente non vanno nei log.
+    private void Rejected(string reason) => logger?.LogWarning("Messaggio WhatsApp rifiutato: {Reason}", reason);
 }

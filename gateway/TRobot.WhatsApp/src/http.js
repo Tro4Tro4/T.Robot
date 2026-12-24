@@ -83,6 +83,10 @@ export function createGatewayServer(gateway, token) {
   return server;
 }
 
+// A fixed technical reason, never the response body or the original exception.
+const callbackError = reason => Object.assign(new Error('callback_unavailable'), { reason });
+const networkReason = error => ['TimeoutError', 'AbortError'].includes(error?.name) ? 'tempo_scaduto' : 'rete';
+
 export function createCallback(callbackUrl, token, fetcher = fetch, tlsOptions) {
   if (callbackUrl === 'https://localhost:5443/internal/whatsapp/incoming') {
     if (!Buffer.isBuffer(tlsOptions?.ca) || !tlsOptions.ca.length)
@@ -91,14 +95,16 @@ export function createCallback(callbackUrl, token, fetcher = fetch, tlsOptions) 
     createSecureContext({ ca: tlsOptions.ca, minVersion: 'TLSv1.2' });
     const ca = Buffer.from(tlsOptions.ca);
     return payload => new Promise((resolve, reject) => {
-      const fail = () => reject(new Error('callback_unavailable'));
+      const fail = error => reject(callbackError(networkReason(error)));
       const request = httpsRequest({ hostname: '127.0.0.1', servername: 'localhost', port: 5443,
         path: '/internal/whatsapp/incoming', method: 'POST', ca, rejectUnauthorized: true,
         minVersion: 'TLSv1.2', agent: false, signal: AbortSignal.timeout(10000),
         headers: { Host: 'localhost:5443', Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
       }, response => {
         // https.request never follows redirects. Every non-success response is rejected.
-        if (response.statusCode < 200 || response.statusCode >= 300) { response.destroy(); fail(); return; }
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+          const status = response.statusCode; response.destroy(); reject(callbackError('http_' + status)); return;
+        }
         let length = 0; const chunks = [];
         response.on('data', chunk => {
           length += chunk.length;
@@ -120,10 +126,13 @@ export function createCallback(callbackUrl, token, fetcher = fetch, tlsOptions) 
   if (callbackUrl !== 'http://127.0.0.1:5238/internal/whatsapp/incoming')
     throw new Error('invalid_callback_configuration');
   return async payload => {
-    const response = await fetcher(url, { method: 'POST', redirect: 'error',
-      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload), signal: AbortSignal.timeout(10000) });
-    if (!response.ok) throw new Error('callback_unavailable');
+    let response;
+    try {
+      response = await fetcher(url, { method: 'POST', redirect: 'error',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload), signal: AbortSignal.timeout(10000) });
+    } catch (error) { throw callbackError(networkReason(error)); }
+    if (!response.ok) throw callbackError('http_' + response.status);
     let length = 0; const chunks = [];
     for await (const chunk of response.body) {
       length += chunk.length;

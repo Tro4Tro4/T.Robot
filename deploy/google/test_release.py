@@ -1,12 +1,15 @@
 """Offline checks of deploy/google/release.py database helpers; temporary SQLite only."""
+import ast
 import contextlib
 import importlib.util
+import inspect
 import io
 import json
 import pathlib
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = pathlib.Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location('google_release', ROOT / 'release.py')
@@ -213,6 +216,41 @@ class ScriptParsingTests(unittest.TestCase):
         for name in ('../x', 'A', 'x/y', 'a..b'):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 release.check_name(name)
+
+
+class WatchdogPauseTests(unittest.TestCase):
+    def test_release_pauses_only_an_installed_watchdog(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(release, 'UNITS', pathlib.Path(directory)), \
+                patch.object(release, 'run') as run, patch.object(release.subprocess, 'run') as start:
+            release.pause_watchdog()
+            release.resume_watchdog()
+            run.assert_not_called()
+            start.assert_not_called()
+            (pathlib.Path(directory) / 'trobot-whatsapp-watchdog.timer').touch()
+            release.pause_watchdog()
+            release.resume_watchdog()
+        self.assertEqual([('systemctl', 'stop', 'trobot-whatsapp-watchdog.timer'),
+                          ('systemctl', 'stop', 'trobot-whatsapp-watchdog.service')], [call.args for call in run.call_args_list])
+        self.assertEqual(['systemctl', 'start', 'trobot-whatsapp-watchdog.timer'], start.call_args.args[0])
+        self.assertFalse(start.call_args.kwargs['check'])
+
+    def test_slow_watchdog_start_never_fails_a_completed_release(self):
+        with patch.object(release, 'watchdog_installed', return_value=True), patch.object(
+                release.subprocess, 'run', side_effect=release.subprocess.TimeoutExpired('systemctl', 45)):
+            release.resume_watchdog()
+
+    def test_activation_and_rollback_keep_the_watchdog_paused_until_the_end(self):
+        calls = [node for node in ast.walk(ast.parse(inspect.getsource(release.activate)))]
+        main = max((node for node in calls if isinstance(node, ast.Try)), key=lambda node: node.end_lineno - node.lineno)
+        def lines(nodes, name):
+            return [item.lineno for node in nodes for item in ast.walk(node)
+                    if isinstance(item, ast.Call) and getattr(item.func, 'id', None) == name]
+        self.assertEqual(1, len(lines(main.body, 'pause_watchdog')))
+        self.assertEqual([], lines(main.body, 'resume_watchdog'))
+        rollback = next(node for node in main.handlers[0].body if isinstance(node, ast.Try))
+        self.assertEqual('pause_watchdog', rollback.body[0].value.func.id)
+        self.assertEqual('resume_watchdog', rollback.body[-1].value.func.id)
+        self.assertGreater(max(lines(calls[:1], 'resume_watchdog')), main.end_lineno)
 
 
 if __name__ == '__main__':

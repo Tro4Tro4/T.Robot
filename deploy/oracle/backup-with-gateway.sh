@@ -20,3 +20,8 @@ if /usr/bin/systemctl is-active --quiet trobot-whatsapp.service; then
     /usr/bin/systemctl stop trobot-whatsapp.service
 fi
 /usr/bin/python3 /opt/trobot/ops/backup.py
+# needrestart no longer restarts T.Robot: load replaced system libraries here, at a quiet hour.
+web_pid=$(/usr/bin/systemctl show trobot.service -p MainPID --value)
+if [ "${web_pid:-0}" -gt 0 ] && /usr/bin/grep -Eq ' /(usr/)?lib/.*\(deleted\)$' "/proc/$web_pid/maps"; then
+    /usr/bin/systemctl try-restart trobot.service || echo 'T.Robot backup: website restart failed.' >&2
+fi

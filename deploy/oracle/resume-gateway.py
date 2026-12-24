@@ -108,6 +108,17 @@ def web_ready():
         client.close()
 
 
+# The website needs over 45 seconds on the small VM while system updates are running.
+WEB_WAIT, GATEWAY_WAIT, CONNECT_WAIT = 180, 60, 120
+# Exit status read by the watchdog: only the user can pair again, so retrying is pointless.
+MANUAL_SETUP = 3
+MANUAL_ERRORS = ('session_logged_out', 'auth_state_unavailable')
+
+
+class ManualSetupRequired(Exception):
+    pass
+
+
 def wait_ready(check, seconds=45):
     deadline = time.monotonic() + seconds
     while time.monotonic() < deadline:
@@ -128,8 +139,8 @@ def resume():
         return
     attempted = False
     try:
-        wait_ready(web_ready)
-        wait_ready(lambda: request(secret, '/health').get('status') == 'disconnected')
+        wait_ready(web_ready, WEB_WAIT)
+        wait_ready(lambda: request(secret, '/health').get('status') == 'disconnected', GATEWAY_WAIT)
         if binding() != initial or not registered():
             raise RuntimeError('binding_changed')
         attempted = True
@@ -137,10 +148,12 @@ def resume():
         groups = [row[2] for row in initial]
         def connected():
             health = request(secret, '/health')
-            if health.get('status') in ('qr', 'error'):
-                raise RuntimeError('manual_setup_required')
+            if health.get('status') == 'qr' or health.get('errorCode') in MANUAL_ERRORS:
+                raise ManualSetupRequired()
+            if health.get('status') == 'error':
+                raise RuntimeError('gateway_error')
             return health.get('status') == 'connected' and not health.get('activeGroupIds')
-        wait_ready(connected)
+        wait_ready(connected, CONNECT_WAIT)
         if binding() != initial or not registered():
             raise RuntimeError('binding_changed')
         try:
@@ -158,6 +171,8 @@ def resume():
                 or active | unavailable != set(groups)
                 or binding() != initial or not registered()):
             raise RuntimeError('binding_changed')
+        if unavailable:
+            print(f'<4>T.Robot gateway recovery: {len(unavailable)} approved group(s) unavailable.')
         print('T.Robot gateway recovery: approved connection restored.')
     except Exception:
         if attempted:
@@ -174,6 +189,9 @@ def main():
     try:
         resume()
         return 0
+    except ManualSetupRequired:
+        print('<3>T.Robot gateway recovery: WhatsApp session not accepted; pair the device from the website.')
+        return MANUAL_SETUP
     except Exception:
         print('T.Robot gateway recovery: unavailable; manual intervention required.')
         return 1

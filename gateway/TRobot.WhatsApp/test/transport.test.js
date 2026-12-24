@@ -21,7 +21,9 @@ test('Baileys adapter opts out of history, broadcasts, online status and caches;
     jidNormalizedUser: id => id.replace(/:\d+@/, '@'), DisconnectReason: { loggedOut: 401 },
     qrcode: { toDataURL: async () => 'data:image/png;base64,synthetic' }
   };
-  const transport = await createBaileysTransport('synthetic-state', { update: update => updates.push(update), messages: batch => batches.push(batch) }, library);
+  const deferred = [];
+  const transport = await createBaileysTransport('synthetic-state', { update: update => updates.push(update), messages: batch => batches.push(batch),
+    deferred: count => deferred.push(count) }, library);
   assert.ok(authPath.endsWith('auth')); assert.equal(options.syncFullHistory, false);
   assert.equal(options.shouldSyncHistoryMessage({}), false); assert.equal(options.markOnlineOnConnect, false);
   assert.equal(options.enableRecentMessageCache, false); assert.equal(options.emitOwnEvents, false);
@@ -35,6 +37,8 @@ test('Baileys adapter opts out of history, broadcasts, online status and caches;
   events.emit('messages.upsert', { type: 'append', messages: [] });
   events.emit('messages.upsert', { type: 'notify', messages: [] });
   assert.equal(batches.length, 1);
+  events.emit('messages.upsert', { type: 'append', messages: [{ key: { fromMe: true } }, { key: {} }, { key: {} }] });
+  assert.deepEqual(deferred, [2]); assert.equal(batches.length, 1);
   events.emit('connection.update', { qr: 'never-print-this' }); await Promise.resolve();
   assert.equal(updates.at(-1).qrDataUrl, 'data:image/png;base64,synthetic');
   events.emit('creds.update', {}); await Promise.resolve();

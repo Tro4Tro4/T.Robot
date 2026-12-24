@@ -274,16 +274,76 @@ test('Disconnect and pin/socket epochs fence in-flight callback reactions and qu
   await h.gateway.idle(); assert.equal(h.sockets[1].reactions.length, 0);
 });
 
-test('Reconnect backoff is bounded, stale sockets cannot recurse and logged-out stops retries', async t => {
-  const h = await harness(t); await h.ready(); const original = h.sockets[0];
+test('Failed pairing stays bounded, stale sockets cannot recurse and logged-out stops retries', async t => {
+  const h = await harness(t); await h.gateway.connect(); const original = h.sockets[0];
   for (let i = 0; i < 6; i++) {
     h.sockets.at(-1).handlers.update({ connection: 'close' });
     original.handlers.update({ connection: 'close' }); // stale close ignored
-    if (i < 5) { assert.equal(h.scheduled[i].delay, Math.min(1000 * 2 ** i, 16000)); h.scheduled[i].action(); await h.gateway.startTail; }
+    if (i < 5) { assert.equal(h.scheduled[i].delay, 1000 * 2 ** i); h.scheduled[i].action(); await h.gateway.startTail; }
   }
-  assert.equal(h.gateway.health().errorCode, 'reconnect_exhausted');
+  assert.equal(h.gateway.health().errorCode, 'reconnect_exhausted'); assert.equal(h.gateway.health().reconnecting, false);
   await h.gateway.connect(); h.sockets.at(-1).handlers.update({ connection: 'close', loggedOut: true });
   assert.equal(h.gateway.health().errorCode, 'session_logged_out'); assert.equal(h.gateway.requested, false);
+});
+
+test('An established connection keeps retrying slowly and resumes the same groups', async t => {
+  const h = await harness(t); await h.ready();
+  const expected = [1000, 2000, 4000, 8000, 16000, 60000, 120000, 240000, 300000, 300000];
+  for (let i = 0; i < expected.length; i++) {
+    h.sockets.at(-1).handlers.update({ connection: 'close', statusCode: 428 });
+    assert.equal(h.scheduled[i].delay, expected[i]);
+    assert.equal(h.gateway.health().status, 'disconnected'); assert.equal(h.gateway.health().reconnecting, true);
+    h.scheduled[i].action(); await h.gateway.startTail; assert.equal(h.gateway.health().reconnecting, false);
+  }
+  h.sockets.at(-1).handlers.update({ connection: 'open' });
+  assert.equal(h.gateway.health().status, 'connected'); assert.deepEqual(h.gateway.health().activeGroupIds, [group]);
+  h.sockets.at(-1).handlers.messages({ type: 'notify', messages: [incoming()] }); await h.gateway.idle();
+  assert.equal(h.callbacks.length, 1);
+  h.sockets.at(-1).handlers.update({ connection: 'close' }); h.gateway.disconnect();
+  assert.equal(h.gateway.health().reconnecting, false); assert.equal(h.scheduled.at(-1).cancelled, true);
+});
+
+test('Log explains every lost command with fixed words and never contains chat, identities or details', async t => {
+  const lines = []; const failure = Object.assign(new Error('private exception'), { reason: 'http_409' });
+  const h = await harness(t, { log: line => lines.push(line), callback: async () => { throw failure; } }); await h.ready();
+  const emit = async (id, overrides) => {
+    lines.length = 0; h.sockets[0].handlers.messages({ type: 'notify', messages: [incoming(id, overrides)] });
+    await h.gateway.idle(); return [...lines];
+  };
+  const all = [];
+  const check = async (expected, id, overrides) => { const got = await emit(id, overrides); all.push(...got); assert.deepEqual(got, expected); };
+  await check(['sito_non_ha_elaborato motivo=http_409 ambito=gruppo'], 'secret-1');
+  failure.reason = 'private reason'; await check(['sito_non_ha_elaborato motivo=errore ambito=gruppo'], 'secret-2');
+  h.gateway.callback = async () => ({ handled: false, duplicate: false, reaction: null });
+  await check(['comando_ignorato_dal_sito ambito=gruppo'], 'secret-3');
+  h.gateway.callback = async () => ({ handled: true, duplicate: false, reaction: null });
+  await check(['comando_elaborato ambito=gruppo'], 'secret-4');
+  await check(['messaggio_scartato motivo=orario_non_valido_o_vecchio ambito=gruppo'], 'secret-5', { messageTimestamp: now / 1000 - 600 });
+  await check(['messaggio_scartato motivo=non_decifrato ambito=gruppo'], 'secret-6', { message: undefined, messageStubType: 2 });
+  await check(['comando_scartato motivo=non_riconosciuto ambito=gruppo'], 'secret-7', { message: { conversation: '!presensa si' } });
+  await check([], 'secret-8', { message: { conversation: 'normale conversazione' } });
+  await check([], 'secret-9', { message: { imageMessage: {} } });
+  await check(['comando_scartato motivo=duplicato_o_coda_piena ambito=gruppo'], 'secret-4');
+  lines.length = 0; h.sockets[0].handlers.deferred(3); assert.deepEqual(lines, ['messaggi_arretrati_scartati motivo=3']);
+  for (const line of all) for (const value of ['secret', 'private', '111', '222', '12345', 'presen', 'conversazione']) assert.ok(!line.includes(value));
+});
+
+test('Log reports connection changes and is bounded per minute', async t => {
+  const lines = []; const h = await harness(t, { log: line => lines.push(line) }); await h.ready();
+  h.sockets[0].handlers.update({ connection: 'close', statusCode: 'private' });
+  assert.deepEqual(lines, ['connesso', 'connessione_chiusa motivo=sconosciuto']);
+  for (let i = 0; i < 100; i++) h.gateway.note('prova');
+  assert.equal(lines.length, 32); h.scheduled.at(-1).action(); await h.gateway.startTail;
+  h.sockets.at(-1).handlers.update({ connection: 'open' }); assert.equal(lines.at(-1), 'connesso');
+  h.setTime(now + 60000); h.gateway.note('prova'); assert.equal(lines.length, 34);
+});
+
+test('Callback failures expose only a fixed technical reason', async () => {
+  const url = 'http://127.0.0.1:5238/internal/whatsapp/incoming';
+  await assert.rejects(createCallback(url, token, async () => new Response('private', { status: 409 }))({}),
+    { message: 'callback_unavailable', reason: 'http_409' });
+  await assert.rejects(createCallback(url, token, async () => { throw new Error('private'); })({}), { message: 'callback_unavailable', reason: 'rete' });
+  await assert.rejects(createCallback(url, token, async () => { throw new DOMException('private', 'TimeoutError'); })({}), { reason: 'tempo_scaduto' });
 });
 
 test('Callback URL fixed loopback, authorization and only generic reaction accepted', async () => {

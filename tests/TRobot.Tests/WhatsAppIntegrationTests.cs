@@ -232,6 +232,31 @@ public sealed partial class WhatsAppIntegrationTests
     }
 
     [Fact]
+    public async Task RejectedCallbackLeavesOneFixedLogLineWithoutPersonalData()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); await Activate(p, f, service);
+        var log = new RecordingLogger();
+        var controller = new WhatsAppIncomingController(service, Options(), log) { ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() } };
+        controller.HttpContext.Connection.RemoteIpAddress = IPAddress.Loopback;
+        controller.Request.Headers.Authorization = "Bearer " + Options().Token;
+        Assert.IsType<OkObjectResult>(await controller.Incoming(Incoming(), default));
+        Assert.Empty(log.Lines);
+        // Stesso identificativo gia usato per una presenza, ora con un comando diverso: conflitto.
+        Assert.IsType<ConflictObjectResult>(await controller.Incoming(Incoming() with { Text = "!aiuto" }, default));
+        Assert.Equal(["Warning Messaggio WhatsApp rifiutato: conflitto"], log.Lines);
+    }
+
+    private sealed class RecordingLogger : Microsoft.Extensions.Logging.ILogger<WhatsAppIncomingController>
+    {
+        public List<string> Lines { get; } = [];
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+        public void Log<TState>(Microsoft.Extensions.Logging.LogLevel logLevel, Microsoft.Extensions.Logging.EventId eventId,
+            TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Lines.Add(logLevel + " " + formatter(state, exception));
+    }
+
+    [Fact]
     public async Task HttpPairingAndRealSendRequireAuthenticationCsrfAndCurrentRevision()
     {
         await using var f = new LocalWebFactory(); var gateway = new FakeGateway();

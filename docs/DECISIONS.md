@@ -534,3 +534,11 @@ L'utente richiede rilascio completo, commit e push. Suite completa finale 651/65
 - Un solo calcolo in `ParticipationFeeService.ComputeAsync`, usato dalla pagina Soggiorni, da `!riepilogo` (solo totali aggregati, mai importi individuali) e da `!costo` privato, che ora somma quota e supplementi al totale della persona e del nucleo. Con una domanda che ha risposte a costo e nessuna risposta data, il supplemento non viene addebitato e la persona risulta "da definire".
 - Scelte scartate: totale salvato in tabella (disallineamenti); riconoscimento del supplemento dal testo dell'opzione (fragile alla rinomina); campo strutturato `TravelMode` sulla persona (duplica un dato gia' raccolto e lascia orfane le risposte storiche); flag booleano iniziale "gatto" (sostituito su richiesta dall'importo per risposta); quota dentro `AccommodationCostService` (alloggio per notti e partecipazione forfettaria sono concetti distinti).
 - Migrazione `20261211170724_ParticipationFees`, solo additiva: colonna `Surcharge` su `AttendanceQuestionOptions` con default 0 e tabella `ParticipationFeeSettings`. Le risposte esistenti restano valide e partono senza supplemento finche' l'organizzatore non imposta il costo.
+
+## 2026-12-24 - Gateway WhatsApp sempre attivo (M42)
+
+- L'utente segnala un `!presenza si` ignorato e chiede analisi, riavvio del gateway e correzione. Causa accertata dei blocchi: riavvii da aggiornamenti automatici di Ubuntu non seguiti da un ripristino riuscito. La causa del singolo messaggio del 21 dicembre resta non accertata: per questo gli scarti ora lasciano una riga di log.
+- Default scelto: controllo esterno con timer systemd invece di un worker nel Web, perche' deve poter riavviare il servizio e funzionare anche a sito fermo. Agisce solo su connessioni gia' autorizzate nel DB e su una sessione registrata.
+- Default scelto: gli aggiornamenti di sicurezza restano automatici, ma `needrestart` esclude T.Robot; il riavvio del sito, se serve, avviene nel backup notturno.
+- Default scelto: log a vocabolario fisso senza testo, numeri, ID o dettagli delle eccezioni. Nessuna riattivazione dei log di Baileys o libsignal.
+- Rinviati: notifica esterna, recupero dei messaggi arretrati, tolleranza agli errori di battitura. Nessun rilascio senza richiesta esplicita. Dettagli in `docs/MILESTONE_42.md`.
