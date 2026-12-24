@@ -1,6 +1,6 @@
 # M42 - Gateway WhatsApp sempre attivo
 
-Stato al 24 dicembre 2026: codice sulla branch `correzione/gateway-sempre-attivo`, **non rilasciato**. Nessuna migrazione e nessun nuovo comando WhatsApp.
+Stato al 24 dicembre 2026: codice sulla branch `correzione/gateway-sempre-attivo`. Protezione della VM **installata** (vedi sotto); Web e gateway nuovi **non rilasciati**. Nessuna migrazione e nessun nuovo comando WhatsApp.
 
 ## Problema
 
@@ -51,6 +51,14 @@ Poi `systemd-analyze verify` sulle unit, `perl -c` sul file di needrestart, `sys
 
 Il controllo funziona anche con il gateway attuale, quindi si puo' installare prima della release di Web e gateway.
 
+### Installazione del 24 dicembre 2026
+
+Su richiesta esplicita dell'utente, alle 15:11 UTC, senza riavviare Web o gateway (stesso processo prima e dopo). File precedenti identici al repository e copiati in `/root/trobot-provisioning/m42-20261224-151122`. `systemd-analyze verify` senza avvisi, T.Robot escluso da needrestart e altri servizi invariati, controlli automatici riusciti, nessun guasto rilevato e due gruppi attivi.
+
+Per annullare: `systemctl disable --now trobot-whatsapp-watchdog.timer`, ripristino dei tre file dalla copia, rimozione delle due unit `watchdog`, di `gateway-watchdog.py` e di `/etc/needrestart/conf.d/trobot.conf`, poi `systemctl daemon-reload`.
+
+**Prossimi rilasci:** usare `release.py` di questa branch, che sospende il controllo. Con una versione precedente fermare prima il timer a mano, altrimenti il controllo puo' riavviare il gateway durante la migrazione.
+
 ## Verifiche
 
 Eseguite il 24 dicembre 2026 su Windows, senza connessioni WhatsApp reali:
@@ -66,4 +74,4 @@ Eseguite il 24 dicembre 2026 su Windows, senza connessioni WhatsApp reali:
 - Nessuna notifica esterna: `ATTENZIONE` resta nel journal. Il canale (per esempio email) va scelto con l'utente.
 - I messaggi arrivati mentre il gateway e' scollegato restano persi. Il loro recupero richiede un lavoro separato sull'idempotenza e sui limiti di tempo.
 - La tolleranza agli errori di battitura (`! presenza`, `!presenzasi`) non e' inclusa.
-- Unit, sandbox e file di needrestart non sono ancora stati provati sulla VM.
+- Sulla VM non e' stato provato un guasto reale: finora il controllo ha visto solo una connessione regolare.
