@@ -139,6 +139,13 @@ Release `m39-admin-costi-20261210-x64` preparata lo stesso giorno e poi **annull
 
 La prova di quella migrazione su copia sintetica era comunque positiva: storia avanzata, righe di audit identiche, nessuna tabella persa, hash e conteggi invariati (tranne `__EFMigrationsHistory`), nessuna violazione di foreign key, CHECK di `AccountAudits` esteso a `PasswordReset` e `AdministratorRevoked`. `--allow-changes AccountAudits` non risulta necessario, perche le righe vengono ricostruite identiche e `release.py` lo verifica.
 
+### Stato dopo il rilascio M42 e M43 (25 dicembre 2026)
+
+- Web e gateway attivi: `bender-m42-20261225-x64` (commit `ca54197`, branch `correzione/gateway-sempre-attivo`, non ancora unita a `main`). Nessuna migrazione, 62 tabelle.
+- `activate`, `verify` e `smoke.py` positivi, `restarts` a zero. Attivi watchdog, richiesta locale periodica e memoria protetta (`docs/MILESTONE_42.md`).
+- Bersaglio di rollback: Web `quote-partecipazione-20261211-x64`, gateway `presenze-costi-20261211-x64`.
+- I prossimi rilasci devono partire da questa branch o da una `main` che la contenga: il vecchio `release.py` non sospende il watchdog.
+
 ### Accesso dalla macchina di sviluppo
 
 Configurati il 10 dicembre 2026: Cloud SDK 595.0.0 installato con winget (`%LOCALAPPDATA%\Google\Cloud SDK`), login con l'account del progetto, chiave `~/.ssh/google_compute_engine` generata da `gcloud compute ssh` e registrata nei metadati, utente SSH `andre` con `sudo -n`. `.local/gcp/host.json` (non versionato) contiene host, utente, chiave e `known_hosts`; la chiave host ED25519 e stata confrontata con `ssh-keyscan` e coincide con la fingerprint documentata.
