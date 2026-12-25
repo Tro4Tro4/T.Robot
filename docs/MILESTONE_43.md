@@ -28,4 +28,4 @@ Per chi viene un solo giorno senza dormire il bot diceva "1 giorni, 0 notti" e `
 
 Suite .NET 774/774 (773 nel giro completo, piu' un test aggiornato al nuovo testo e rieseguito), gateway 76/76, revisione indipendente APPROVED. Rilascio Web e gateway autorizzato dall'utente il 25 dicembre 2026 insieme alla M42.
 
-Visita in giornata: suite .NET 780/780, revisione indipendente APPROVED dopo una correzione. Non ancora rilasciata.
+Visita in giornata: suite .NET 780/780, revisione indipendente APPROVED dopo una correzione. Rilasciata il 25 dicembre 2026, solo Web: `giornata-20261225-x64`, commit `04dbbab`.
