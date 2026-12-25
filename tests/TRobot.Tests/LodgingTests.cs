@@ -39,7 +39,7 @@ public sealed class LodgingTests
         }
         await f.Db.SaveChangesAsync();
         page = await f.Page(); Assert.Equal(5, page.Households.SelectMany(x => x.People).Count());
-        Assert.Equal(1, page.UnassignedConfirmed);
+        Assert.Equal(2, page.UnassignedConfirmed); Assert.Equal(3, page.Sleepers.SelectMany(x => x.People).Count());
     }
 
     [Fact]
@@ -49,7 +49,7 @@ public sealed class LodgingTests
         var a = await f.Room(3); var b = await f.Room(3);
         var h = new Household(f.EventId, "Nucleo A", Guid.NewGuid()); var other = new Household(f.EventId, "Nucleo B", Guid.NewGuid());
         var child = new Person("Bambino A"); var secondChild = new Person("Bambino B");
-        f.Db.AddRange(h, other, child, secondChild, new EventParticipant(f.EventId, child.Id), new EventParticipant(f.EventId, secondChild.Id),
+        f.Db.AddRange(h, other, child, secondChild, Confirmed(f.EventId, child.Id), Confirmed(f.EventId, secondChild.Id),
             new HouseholdMember(f.EventId, h.Id, f.PersonId, HouseholdMemberKind.Adult, null, Guid.NewGuid()),
             new HouseholdMember(f.EventId, h.Id, child.Id, HouseholdMemberKind.Child, null, Guid.NewGuid()),
             new HouseholdMember(f.EventId, other.Id, secondChild.Id, HouseholdMemberKind.Child, null, Guid.NewGuid()));
@@ -68,7 +68,7 @@ public sealed class LodgingTests
     {
         await using var f = new Fixture(); var a = await f.Room(2); var b = await f.Room(1);
         var second = new Person("Secondo"); var h = new Household(f.EventId, "Famiglia", Guid.NewGuid());
-        f.Db.AddRange(second, new EventParticipant(f.EventId, second.Id), h,
+        f.Db.AddRange(second, Confirmed(f.EventId, second.Id), h,
             new HouseholdMember(f.EventId, h.Id, f.PersonId, HouseholdMemberKind.Adult, null, Guid.NewGuid()),
             new HouseholdMember(f.EventId, h.Id, second.Id, HouseholdMemberKind.Child, null, Guid.NewGuid()));
         await f.Db.SaveChangesAsync(); await f.Assign(f.PersonId, a); await f.Assign(second.Id, b);
@@ -92,7 +92,7 @@ public sealed class LodgingTests
         var page = await f.Page(); Assert.Null(page.RoomFor(f.PersonId)); Assert.Equal(id, page.Assignments.Single().Id);
         await f.Assign(f.PersonId, a); Assert.Equal(id, (await f.Page()).Assignments.Single().Id);
         Assert.Equal(4, await f.Db.Set<LocalAudit>().CountAsync(x => x.EntityId == id));
-        Assert.Equal(ParticipationStatus.NoResponse, (await f.Db.EventParticipants.SingleAsync()).Status);
+        Assert.Equal(ParticipationStatus.Confirmed, (await f.Db.EventParticipants.SingleAsync()).Status);
     }
 
     [Fact]
@@ -162,7 +162,7 @@ public sealed class LodgingTests
     {
         await using var f = new Fixture(); var room = await f.Room(3); await f.Assign(f.PersonId, room);
         var h = new Household(f.EventId, "Nucleo riservato", Guid.NewGuid()); var external = new Person("Occupante esterno segreto");
-        f.Db.AddRange(h, new HouseholdMember(f.EventId, h.Id, f.PersonId, HouseholdMemberKind.Adult, null, Guid.NewGuid()), external, new EventParticipant(f.EventId, external.Id));
+        f.Db.AddRange(h, new HouseholdMember(f.EventId, h.Id, f.PersonId, HouseholdMemberKind.Adult, null, Guid.NewGuid()), external, Confirmed(f.EventId, external.Id));
         await f.Db.SaveChangesAsync(); await f.Assign(external.Id, room);
         using var client = f.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var path = "/Lodging?eventId=" + f.EventId;
@@ -204,7 +204,7 @@ public sealed class LodgingTests
         Assert.Equal(HttpStatusCode.Redirect, (await Post("Room", ("Id", blue.ToString()), ("ApartmentId", apartment.ToString()), ("Name", "Blu"), ("Capacity", "2"))).StatusCode);
         Assert.Equal(2, (await f.Page()).Rooms.Count);
         var child = new Person("Bambino <test>"); var h = new Household(f.EventId, "Nucleo HTTP", Guid.NewGuid());
-        f.Db.AddRange(child, h, new EventParticipant(f.EventId, child.Id),
+        f.Db.AddRange(child, h, Confirmed(f.EventId, child.Id),
             new HouseholdMember(f.EventId, h.Id, f.PersonId, HouseholdMemberKind.Adult, null, Guid.NewGuid()),
             new HouseholdMember(f.EventId, h.Id, child.Id, HouseholdMemberKind.Child, null, Guid.NewGuid()));
         await f.Db.SaveChangesAsync();
@@ -239,7 +239,7 @@ public sealed class LodgingTests
     public async Task IndividualPrintDoesNotAggregatePeopleWithoutHouseholdAndStaleEditsReject()
     {
         await using var f = new Fixture(); var room = await f.Room(2);
-        var second = new Person("Altro senza nucleo privato"); f.Db.AddRange(second, new EventParticipant(f.EventId, second.Id)); await f.Db.SaveChangesAsync();
+        var second = new Person("Altro senza nucleo privato"); f.Db.AddRange(second, Confirmed(f.EventId, second.Id)); await f.Db.SaveChangesAsync();
         var old = (await f.Page()).Version; await f.Assign(f.PersonId, room);
         await Assert.ThrowsAsync<LocalConflictException>(() => f.Service.AssignPersonAsync(f.ActorId, f.EventId, old, second.Id, room));
         using var client = f.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
@@ -248,6 +248,85 @@ public sealed class LodgingTests
         var html = await client.GetStringAsync($"/Lodging/Print?eventId={f.EventId}&personId={f.PersonId}");
         Assert.Contains("Partecipante test HTTP", html); Assert.DoesNotContain(second.DisplayName, html);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/Lodging/Print?eventId={f.EventId}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task DayVisitorsAndUnconfirmedPeopleNeverNeedARoomAndTheirBedsCanBeReleased()
+    {
+        await using var f = new Fixture(); var room = await f.Room(3);
+        var visitor = new Person("Visita in giornata"); var absent = new Person("Persona assente"); var h = new Household(f.EventId, "Famiglia mista", Guid.NewGuid());
+        var stay = new AttendanceStay(f.EventId, visitor.Id); stay.Set(new(2030, 12, 31), 2);
+        f.Db.AddRange(visitor, absent, h, Confirmed(f.EventId, visitor.Id), Confirmed(f.EventId, absent.Id), stay);
+        foreach (var id in new[] { f.PersonId, visitor.Id, absent.Id })
+            f.Db.Add(new HouseholdMember(f.EventId, h.Id, id, HouseholdMemberKind.Adult, null, Guid.NewGuid()));
+        await f.Db.SaveChangesAsync();
+        await f.Service.AssignHouseholdAsync(f.ActorId, f.EventId, (await f.Page()).Version, h.Id, room);
+        await f.Service.FinalizeAsync(f.ActorId, f.EventId, (await f.Page()).Version); Assert.True((await f.Page()).IsFinal);
+
+        // Chi dormiva ora viene in giornata e un'altra persona rinuncia: il posto resta visibile finche' non viene liberato.
+        var stale = (await f.Page()).Version;
+        (await f.Db.Set<AttendanceStay>().SingleAsync()).Set(new(2030, 12, 31), 1); await f.Db.SaveChangesAsync();
+        var page = await f.Page(); Assert.True(page.FinalizationOutdated); Assert.NotEqual(stale, page.Version);
+        (await f.Db.EventParticipants.SingleAsync(x => x.PersonId == absent.Id)).ChangeStatus(ParticipationStatus.Absent, DateTime.UtcNow); await f.Db.SaveChangesAsync();
+        page = await f.Page(); Assert.Equal(3, page.Occupancy(room));
+        Assert.Equal(f.PersonId, Assert.Single(Assert.Single(page.Sleepers).People).PersonId);
+        Assert.Equal(visitor.Id, Assert.Single(page.ConfirmedDayVisitors).PersonId); Assert.Equal(2, page.UnneededOccupants.Count);
+
+        using var client = f.Factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var token = Token(await client.GetStringAsync("/Access/Login"));
+        await client.PostAsync("/Access/Login", Form(("UserName", LocalWebFactory.UserName), ("Password", LocalWebFactory.Password), ("__RequestVerificationToken", token)));
+        var path = "/Lodging?eventId=" + f.EventId;
+        var html = await client.GetStringAsync(path);
+        Assert.Contains("Libera il posto di Persona assente", html); Assert.Contains("Libera il posto di Visita in giornata", html);
+        Assert.DoesNotContain("Salva assegnazione di Persona assente", html); Assert.DoesNotContain("Salva assegnazione di Visita in giornata", html);
+        Assert.Contains("Salva assegnazione di Partecipante test HTTP", html);
+        foreach (var id in new[] { visitor.Id, absent.Id })
+        {
+            html = await client.GetStringAsync(path); var version = (await f.Page()).Version;
+            Assert.Equal(HttpStatusCode.Redirect, (await client.PostAsync("/Lodging/Person", Form(("EventId", f.EventId.ToString()), ("PersonId", id.ToString()),
+                ("Revision", version.Revision.ToString()), ("Fingerprint", version.Fingerprint), ("__RequestVerificationToken", Token(html))))).StatusCode);
+        }
+        page = await f.Page(); Assert.Equal(1, page.Occupancy(room)); Assert.Empty(page.UnneededOccupants); Assert.Equal(0, page.UnassignedConfirmed);
+        Assert.DoesNotContain("Libera il posto", await client.GetStringAsync(path));
+        var print = await client.GetStringAsync($"/Lodging/Print?eventId={f.EventId}&householdId={h.Id}");
+        Assert.Contains("In giornata: nessuna camera necessaria", print); Assert.DoesNotContain("Persona assente", print);
+
+        await Assert.ThrowsAsync<LocalValidationException>(() => f.Assign(visitor.Id, room));
+        await Assert.ThrowsAsync<LocalValidationException>(() => f.Assign(absent.Id, room));
+        // Il nucleo sposta solo chi dorme, e il piano torna definitivo senza camera per la visita.
+        var other = await f.Room(1); await f.Service.AssignHouseholdAsync(f.ActorId, f.EventId, (await f.Page()).Version, h.Id, other);
+        Assert.Equal(1, (await f.Page()).Occupancy(other));
+        await f.Service.FinalizeAsync(f.ActorId, f.EventId, (await f.Page()).Version); Assert.True((await f.Page()).IsFinal);
+    }
+
+    [Fact]
+    public async Task UndecidedPeopleStayListedAndAssignableButNeverBlockTheFinalPlan()
+    {
+        await using var f = new Fixture(); var room = await f.Room(2); var undecided = new Person("Persona indecisa");
+        var participation = new EventParticipant(f.EventId, undecided.Id); participation.ChangeStatus(ParticipationStatus.Undecided, DateTime.UtcNow);
+        var old = new AttendanceStay(f.EventId, undecided.Id); old.Set(new(2030, 12, 31), 1);
+        f.Db.AddRange(undecided, participation, old); await f.Db.SaveChangesAsync();
+        await f.Assign(f.PersonId, room);
+        var page = await f.Page(); Assert.Equal(0, page.UnassignedConfirmed); Assert.Empty(page.UnneededOccupants);
+        Assert.Contains(page.Sleepers.SelectMany(x => x.People), x => x.PersonId == undecided.Id);
+        await f.Service.FinalizeAsync(f.ActorId, f.EventId, page.Version); Assert.True((await f.Page()).IsFinal);
+        await f.Assign(undecided.Id, room);
+        page = await f.Page(); Assert.Equal(2, page.Occupancy(room)); Assert.Empty(page.UnneededOccupants);
+    }
+
+    [Fact]
+    public async Task OneDayFixedEventsNeedNoRoomsWhileLongerOnesDo()
+    {
+        await using var f = new Fixture(); await f.Room(1);
+        var settings = new AttendanceCollectionSettings(f.EventId); settings.SetStayMode(false, 1); f.Db.Add(settings); await f.Db.SaveChangesAsync();
+        var page = await f.Page(); Assert.Equal(0, page.UnassignedConfirmed); Assert.Equal(f.PersonId, Assert.Single(page.ConfirmedDayVisitors).PersonId);
+        (await f.Db.Set<AttendanceCollectionSettings>().SingleAsync()).SetStayMode(false, 3); await f.Db.SaveChangesAsync();
+        page = await f.Page(); Assert.Equal(1, page.UnassignedConfirmed); Assert.Empty(page.ConfirmedDayVisitors);
+    }
+
+    private static EventParticipant Confirmed(Guid eventId, Guid personId)
+    {
+        var participant = new EventParticipant(eventId, personId); participant.ChangeStatus(ParticipationStatus.Confirmed, DateTime.UtcNow); return participant;
     }
 
     private sealed class Fixture : IAsyncDisposable
@@ -264,6 +343,7 @@ public sealed class LodgingTests
             Factory = new LocalWebFactory { SaveInterceptor = interceptor };
             scope = Factory.Services.CreateScope(); Db = scope.ServiceProvider.GetRequiredService<TRobotDbContext>();
             Service = scope.ServiceProvider.GetRequiredService<LodgingService>(); PersonId = Db.EventParticipants.Single().PersonId;
+            Db.EventParticipants.Single().ChangeStatus(ParticipationStatus.Confirmed, DateTime.UtcNow); Db.SaveChanges();
         }
         public Task<LodgingPage> Page() => Service.ReadAsync(ActorId, EventId);
         public async Task<Guid> Room(int capacity)

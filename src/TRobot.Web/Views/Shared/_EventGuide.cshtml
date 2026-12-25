@@ -19,7 +19,7 @@
             <p>Una volta verificati i nuclei, passa agli <a asp-controller="Lodging" asp-action="Index" asp-route-eventId="@Model">Alloggi</a> per assegnare le camere.</p>
             break;
         case "lodging":
-            <ol><li>Aggiungi gli appartamenti, poi le camere con la loro capienza.</li><li>Assegna una camera all'intero nucleo oppure salva l'assegnazione di ciascuna persona.</li><li>Verifica che tutti i confermati abbiano una camera, quindi rendi definitivo il piano.</li></ol>
+            <ol><li>Aggiungi gli appartamenti, poi le camere con la loro capienza.</li><li>Assegna una camera all'intero nucleo oppure salva l'assegnazione di ciascuna persona.</li><li>Verifica che tutti i confermati che dormono abbiano una camera, quindi rendi definitivo il piano.</li></ol>
             <p>Ogni modifica riporta il piano in bozza. I riepiloghi stampabili sono riservati al singolo nucleo o alla singola persona senza nucleo.</p>
             break;
         case "mealproposals":

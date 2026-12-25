@@ -3,6 +3,7 @@
 @{
     ViewData["Title"] = "Alloggi";
     string Status(ParticipationStatus status) => status switch { ParticipationStatus.Confirmed => "Confermato", ParticipationStatus.Absent => "Assente", ParticipationStatus.Undecided => "Indeciso", _ => "Senza risposta" };
+    string PersonStatus(TRobot.Application.Local.LocalParticipation p) => Model.DayVisitors.Contains(p.PersonId) ? "Confermato, in giornata" : Status(p.Status);
     string RoomLabel(LodgingRoom room) => $"{Model.Apartments.Single(a => a.Id == room.ApartmentId).Name} / {room.Name} ({room.Capacity - Model.Occupancy(room.Id)} liberi)";
 }
 <h1>Alloggi · @Model.Event.Name</h1>
@@ -17,8 +18,28 @@
     <strong>@(Model.IsFinal ? "Piano definitivo" : "Piano in bozza")</strong> · Revisione @Model.Version.Revision.
     @if (Model.FinalizationOutdated) { <span>Presenze o nuclei modificati dopo la conferma: verifica e rendi nuovamente definitivo.</span> }
 </p>
-<p>Assegnazioni per l'intero evento, una persona per posto. Ogni modifica riporta il piano in bozza. Sono visibili e assegnabili anche assenti, indecisi e persone senza risposta.</p>
-<p><strong>@Model.UnassignedConfirmed confermati ancora senza camera.</strong> Il definitivo richiede una camera per tutti i confermati; gli altri stati possono restare non assegnati.</p>
+<p>Assegnazioni per l'intero evento, una persona per posto. Ogni modifica riporta il piano in bozza. Nelle assegnazioni compaiono confermati e indecisi; assenti, persone senza risposta e chi viene in giornata restano fuori.</p>
+<p><strong>@Model.UnassignedConfirmed @(Model.UnassignedConfirmed == 1 ? "confermato" : "confermati") ancora senza camera.</strong> Il definitivo richiede una camera per tutti i confermati che dormono; per gli indecisi è facoltativa.</p>
+@if (Model.ConfirmedDayVisitors.Count > 0)
+{
+    <p>In giornata, senza bisogno di camera: @string.Join(", ", Model.ConfirmedDayVisitors.Select(x => x.Name)).</p>
+}
+@if (Model.UnneededOccupants.Count > 0)
+{
+    <section class="alert alert-warning" aria-labelledby="lodging-release">
+        <h2 id="lodging-release" class="h5">Posti occupati da chi non viene, non ha risposto o non dorme</h2>
+        <p>Questi posti risultano occupati finché non li liberi.</p>
+        @foreach (var person in Model.UnneededOccupants)
+        {
+            var room = Model.Rooms.Single(x => x.Id == Model.RoomFor(person.PersonId));
+            <form asp-action="Person" method="post" class="mb-2">
+                <partial name="_Version" model="Model" /><input type="hidden" name="PersonId" value="@person.PersonId" />
+                <p class="mb-1"><strong>@person.Name</strong> · @PersonStatus(person) · @Model.Apartments.Single(a => a.Id == room.ApartmentId).Name / @room.Name</p>
+                <button type="submit" class="btn btn-outline-primary">Libera il posto di @person.Name</button>
+            </form>
+        }
+    </section>
+}
 <h2 id="lodging-rooms">Appartamenti e camere</h2>
 @if (Model.Apartments.Count == 0)
 {
@@ -45,7 +66,7 @@
                     <h4>@room.Name · @occupants.Length/@room.Capacity occupati · @(room.Capacity - occupants.Length) posti liberi</h4>
                     <p>@room.Notes</p>
                     @if (occupants.Length == 0) { <p>Nessun occupante.</p> }
-                    else { <ul>@foreach (var p in occupants) { <li>@p.Name · @Status(p.Status)</li> }</ul> }
+                    else { <ul>@foreach (var p in occupants) { <li>@p.Name · @PersonStatus(p)</li> }</ul> }
                     <details><summary>Modifica camera</summary>
                         <form asp-action="Room" method="post" class="mt-2">
                             <partial name="_Version" model="Model" /><input type="hidden" name="Id" value="@room.Id" /><input type="hidden" name="ApartmentId" value="@apartment.Id" />
@@ -79,19 +100,20 @@
 </details>
 <h2 id="lodging-assignments">Assegnazioni per nucleo</h2>
 <p>Apri il nucleo per vedere le persone e assegnare le camere. Salva ogni assegnazione con il relativo pulsante.</p>
-@foreach (var household in Model.Households.Where(x => x.People.Count > 0))
+@if (Model.Sleepers.Count == 0) { <p>Nessun confermato o indeciso che si ferma a dormire.</p> }
+@foreach (var household in Model.Sleepers)
 {
     <details class="lodging-household mb-3">
-        <summary><strong>@household.Name</strong><span>@household.People.Count persone · @household.People.Count(p => Model.RoomFor(p.PersonId) is null) da assegnare</span></summary>
+        <summary><strong>@household.Name</strong><span>@household.People.Count persone · @household.People.Count(p => Model.NeedsRoom(p) && Model.RoomFor(p.PersonId) is null) da assegnare</span></summary>
         <div class="card-body">
-        <p>@household.People.Count(p => Model.RoomFor(p.PersonId) is null) persone ancora non assegnate
+        <p>Confermati ancora da assegnare: @household.People.Count(p => Model.NeedsRoom(p) && Model.RoomFor(p.PersonId) is null)
             @if (household.Id.HasValue) { <span> · <a asp-action="Print" asp-route-eventId="@Model.Event.Id" asp-route-householdId="@household.Id">Riepilogo stampabile</a></span> }
         </p>
         @if (household.Id.HasValue && Model.Rooms.Count > 0)
         {
             <form asp-action="Household" method="post" class="mb-3">
                 <partial name="_Version" model="Model" /><input type="hidden" name="HouseholdId" value="@household.Id" />
-                <label for="household-room-@household.Id" class="form-label">Camera per l'intero nucleo (@household.People.Count persone, tutti gli stati)</label>
+                <label for="household-room-@household.Id" class="form-label">Camera per l'intero nucleo (@household.People.Count @(household.People.Count == 1 ? "persona" : "persone") tra confermati e indecisi)</label>
                 <select id="household-room-@household.Id" name="RoomId" required class="form-select mb-2"><option value="">Scegli camera</option>@foreach (var room in Model.Rooms) { <option value="@room.Id">@RoomLabel(room)</option> }</select>
                 <button type="submit" class="btn btn-outline-primary">Assegna o sposta l'intero nucleo</button>
             </form>

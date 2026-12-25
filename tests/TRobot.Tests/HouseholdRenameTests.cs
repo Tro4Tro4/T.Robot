@@ -122,6 +122,7 @@ public sealed class HouseholdRenameTests
     {
         await using var f = new Fixture(); var id = await f.Create();
         var person = (await f.Db.EventParticipants.SingleAsync()).PersonId;
+        (await f.Db.EventParticipants.SingleAsync()).ChangeStatus(ParticipationStatus.Confirmed, DateTime.UtcNow); await f.Db.SaveChangesAsync();
         await f.Service.AddAsync(f.Actor, f.Event, id, new(person, HouseholdMemberKind.Adult, null, 0, 0, false, Guid.NewGuid()));
         var lodging = f.Scope.ServiceProvider.GetRequiredService<LodgingService>();
         Task<LodgingPage> Page() => lodging.ReadAsync(f.Actor, f.Event);

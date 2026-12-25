@@ -12,13 +12,16 @@
 <p><strong>@(Model.Plan.IsFinal ? "Piano definitivo" : "Piano in bozza")</strong> · Revisione @Model.Plan.Version.Revision</p>
 @if (Model.Plan.FinalizationOutdated) { <p>Presenze o nuclei modificati: piano da verificare nuovamente.</p> }
 <p class="no-print">Usa la funzione Stampa del browser. <a asp-action="Index" asp-route-eventId="@Model.Plan.Event.Id">Torna agli alloggi</a></p>
-@foreach (var person in Model.Household.People)
+@{ var present = Model.Household.People.Where(x => x.Status is ParticipationStatus.Confirmed or ParticipationStatus.Undecided).ToArray(); }
+@if (present.Length == 0) { <p>Nessuna persona confermata o indecisa.</p> }
+@foreach (var person in present)
 {
     var roomId = Model.Plan.RoomFor(person.PersonId);
     var room = Model.Plan.Rooms.SingleOrDefault(x => x.Id == roomId);
     <section class="mb-4">
         <h3>@person.Name · @Status(person.Status)</h3>
-        @if (room is null) { <p><strong>Camera ancora non assegnata</strong></p> }
+        @if (room is null && !Model.Plan.CanHaveRoom(person)) { <p>In giornata: nessuna camera necessaria.</p> }
+        else if (room is null) { <p><strong>Camera ancora non assegnata</strong></p> }
         else
         {
             var apartment = Model.Plan.Apartments.Single(x => x.Id == room.ApartmentId);
