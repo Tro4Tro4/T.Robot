@@ -5,7 +5,7 @@ namespace TRobot.Application.Lodging;
 
 /// <summary>
 /// Costo dell'alloggio di una persona: affitto (tariffa per le sue notti, ridotta per i bambini), tassa di soggiorno e quota
-/// dell'adeguamento energetico. Un importo nullo significa dato mancante (soggiorno, tariffa o appartamento).
+/// dell'adeguamento energetico (solo adulti). Un importo nullo significa dato mancante (soggiorno, tariffa o appartamento).
 /// </summary>
 public sealed record AccommodationCostLine(Guid PersonId, string Name, bool IsChild, int? Nights, decimal? Rate, decimal? Cost, string? Note,
     DateOnly? Arrival = null, DateOnly? LastDay = null, decimal? TouristTax = null, decimal? Energy = null, bool EnergyPending = false)
@@ -36,24 +36,30 @@ public sealed class AccommodationCostService(ILocalStore store, LocalOperations 
         var confirmed = (await store.ParticipationsAsync(eventId, token)).DistinctBy(x => x.PersonId)
             .Where(x => x.Status == ParticipationStatus.Confirmed).ToArray();
 
-        // Appartamento di ciascun confermato (persona -> camera -> appartamento) e occupanti di ogni appartamento per notte.
+        var children = members.Where(x => x.IsActive && x.Kind == HouseholdMemberKind.Child).Select(x => x.PersonId).ToHashSet();
+
+        // Adeguamento energetico: ogni notte l'importo degli appartamenti in cui dorme almeno un confermato (bambini compresi)
+        // si divide tra gli adulti che dormono quella notte in uno di essi. Un appartamento vuoto non si paga.
         var rooms = (await store.ListAsync<LodgingRoom>(eventId, token)).ToDictionary(x => x.Id, x => x.ApartmentId);
         var apartmentOf = (await store.ListAsync<LodgingAssignment>(eventId, token))
             .Where(x => x.RoomId.HasValue && rooms.ContainsKey(x.RoomId.Value)).ToDictionary(x => x.PersonId, x => rooms[x.RoomId!.Value]);
-        var occupants = new Dictionary<(Guid Apartment, DateOnly Night), int>();
+        var occupiedByNight = new Dictionary<DateOnly, HashSet<Guid>>();
+        var adultsByNight = new Dictionary<DateOnly, int>();
         foreach (var person in confirmed)
         {
             if (!stays.TryGetValue(person.PersonId, out var stay) || !apartmentOf.TryGetValue(person.PersonId, out var apartment)) continue;
             for (var night = 0; night < stay.Nights; night++)
             {
-                var key = (apartment, stay.Arrival.AddDays(night));
-                occupants[key] = occupants.GetValueOrDefault(key) + 1;
+                var key = stay.Arrival.AddDays(night);
+                if (!occupiedByNight.TryGetValue(key, out var occupied)) occupiedByNight[key] = occupied = [];
+                occupied.Add(apartment);
+                if (!children.Contains(person.PersonId)) adultsByNight[key] = adultsByNight.GetValueOrDefault(key) + 1;
             }
         }
 
         var lines = confirmed.OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase).Select(person =>
         {
-            var child = members.Any(m => m.PersonId == person.PersonId && m.IsActive && m.Kind == HouseholdMemberKind.Child);
+            var child = children.Contains(person.PersonId);
             if (!stays.TryGetValue(person.PersonId, out var stay))
                 return new AccommodationCostLine(person.PersonId, person.Name, child, null, null, null, "Soggiorno da completare");
             // Chi viene in giornata non dorme: l'alloggio non e' "da definire", vale zero.
@@ -69,9 +75,10 @@ public sealed class AccommodationCostService(ILocalStore store, LocalOperations 
             decimal? energy = null; var pending = false;
             if (energyRate > 0m)
             {
-                if (apartmentOf.TryGetValue(person.PersonId, out var apartment))
+                if (child) energy = 0m;
+                else if (apartmentOf.ContainsKey(person.PersonId))
                     energy = decimal.Round(Enumerable.Range(0, stay.Nights)
-                        .Sum(n => energyRate / occupants[(apartment, stay.Arrival.AddDays(n))]), 2, MidpointRounding.AwayFromZero);
+                        .Select(n => stay.Arrival.AddDays(n)).Sum(night => energyRate * occupiedByNight[night].Count / adultsByNight[night]), 2, MidpointRounding.AwayFromZero);
                 else pending = true;
             }
             return new AccommodationCostLine(person.PersonId, person.Name, child, stay.Nights, rate.Amount, cost,

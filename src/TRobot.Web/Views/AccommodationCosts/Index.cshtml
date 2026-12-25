@@ -40,7 +40,7 @@
 
 <section class="card card-body mb-4" aria-labelledby="charges-title">
     <h2 id="charges-title" class="h4">Tassa di soggiorno e adeguamento energetico</h2>
-    <p>Si sommano all'affitto. La tassa vale per ogni notte di ogni persona, bambini compresi. L'adeguamento energetico è un importo per appartamento a notte, diviso in parti uguali tra chi vi dorme quella notte: serve l'appartamento assegnato nella pagina Alloggi. Zero = voce non applicata.</p>
+    <p>Si sommano all'affitto. La tassa vale per ogni notte di ogni persona, bambini compresi. L'adeguamento energetico è un importo per appartamento a notte: ogni notte si somma per gli appartamenti in cui dorme qualcuno e si divide in parti uguali tra tutti gli adulti presenti. Appartamenti vuoti e bambini sono esclusi; serve la camera assegnata nella pagina Alloggi. Zero = voce non applicata.</p>
     <form asp-action="SetCharges" method="post">
         <input type="hidden" name="EventId" value="@Model.EventId" />
         <input type="hidden" name="Revision" value="@Model.SettingsRevision" />

@@ -63,7 +63,7 @@ public sealed partial class WhatsAppService
                 + $"• Affitto: {Eur(lodgingCost)} ({mine.Nights} {(mine.Nights == 1 ? "notte" : "notti")}, dal {mine.Arrival:dd/MM} al {mine.LastDay:dd/MM}{(mine.IsChild ? $", tariffa bambino {stay.ChildPercent}%" : "")})\n";
             if (stay.TouristTaxPerNight > 0m) text += $"• Tassa di soggiorno: {Eur(mine.TouristTax ?? 0m)}\n";
             if (stay.EnergyPerApartmentNight > 0m)
-                text += $"• Adeguamento energetico: {(mine.Energy is { } energy ? Eur(energy) : "da definire, manca ancora l'appartamento")}\n";
+                text += $"• Adeguamento energetico: {(mine.IsChild ? "niente, i bambini sono esclusi" : mine.Energy is { } energy ? Eur(energy) : "da definire, manca ancora l'appartamento")}\n";
         }
         if (fee is not null)
         {

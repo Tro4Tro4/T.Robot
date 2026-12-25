@@ -35,7 +35,7 @@ public sealed partial class WhatsAppService
     private const string MealsHelpVoteClosed = "!preferenze\nIl voto è chiuso: ti scrivo in privato i risultati finali, scegliendo persona, giorno e pasto.";
     private const string MealsHelpVoteNotYet = "!preferenze sarà disponibile quando gli organizzatori apriranno il voto.";
     private const string CostsHelp = "💸 *Il tuo conto*\n!costo\nTe lo mando in privato, solo a te: affitto, tassa di soggiorno, adeguamento energetico e la tua quota delle spese comuni approvate, "
-        + "con quanto hai già versato o anticipato e quanto resta. Se sei in un nucleo attivo aggiungo il totale della famiglia; per i bambini vale la tariffa ridotta.\n\n"
+        + "con quanto hai già versato o anticipato e quanto resta. Se sei in un nucleo attivo aggiungo il totale della famiglia; per i bambini vale la tariffa ridotta, senza adeguamento energetico.\n\n"
         + "Nel gruppo non compare nessun importo. Serve la presenza confermata e almeno una tariffa di alloggio impostata dagli organizzatori; `!costo` va scritto da solo, senza argomenti.";
 
     private readonly record struct HelpState(bool Menu, bool Todo, MealVotingState? Vote, bool ProposalsOpen, bool Costs)

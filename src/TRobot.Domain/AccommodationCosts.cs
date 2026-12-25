@@ -33,7 +33,7 @@ public sealed class AccommodationPricingSettings : ILocalRecord
     public int ChildPercent { get; private set; } = 50;
     /// <summary>Tassa di soggiorno: importo a persona (bambini compresi) per ogni notte.</summary>
     public decimal TouristTaxPerNight { get; private set; }
-    /// <summary>Adeguamento energetico: importo per appartamento per ogni notte, diviso tra gli occupanti di quella notte.</summary>
+    /// <summary>Adeguamento energetico: importo per appartamento per ogni notte; il totale degli appartamenti occupati si divide tra gli adulti presenti quella notte.</summary>
     public decimal EnergyPerApartmentNight { get; private set; }
     public bool Update(int childPercent)
     {

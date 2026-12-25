@@ -48,7 +48,7 @@ public sealed partial class WhatsAppIntegrationTests
         Assert.Contains("Nucleo Famiglia Sintetica: 231 €", text); Assert.Contains("1 adulto e 1 bambino", text);
         Assert.DoesNotContain("NOME INDIVIDUALE PRIVATO", text); Assert.True(text.Length < 2000);
 
-        // Tutti e tre nello stesso appartamento: 15 EUR a notte divisi per 3 occupanti = 15 a testa in 3 notti.
+        // Un appartamento: 15 EUR a notte divisi tra i 2 adulti = 22,50 a testa in 3 notti; il bambino e' escluso.
         var apartment = new LodgingApartment(Guid.NewGuid(), f.EventId, "Appartamento", null); db.Add(apartment);
         var room = new LodgingRoom(Guid.NewGuid(), f.EventId, apartment.Id, "Camera", 4, null); db.Add(room);
         foreach (var id in new[] { sender, child, stranger }) db.Add(new LodgingAssignment(f.EventId, id, room.Id));
@@ -57,13 +57,13 @@ public sealed partial class WhatsAppIntegrationTests
         expense.Transition(ExpenseStatus.Approved, true, Now); db.Add(expense);
         await db.SaveChangesAsync();
         var full = (await service.IncomingAsync(Incoming("!costo", "cost-2"))).ReplyText!;
-        Assert.Contains("Adeguamento energetico: 15 €", full); Assert.DoesNotContain("provvisorio", full);
-        // Quota spese: 250 / 2,5 = 100 per l'adulto, 50 per il bambino. Totale: 150 + 3 + 15 + 100 = 268.
-        Assert.Contains("Spese comuni, la tua quota: 100 €", full); Assert.Contains("Totale per te: 268 €", full);
-        Assert.Contains("Già versato o anticipato: 250 €", full); Assert.Contains("Ancora da versare: 18 €", full);
-        // Nucleo: adulto 268 + bambino (75 + 3 + 15 + 50 = 143) = 411.
-        Assert.Contains("Nucleo Famiglia Sintetica: 411 €", full);
-        Assert.Contains("Ancora da versare: 161 €", full);
+        Assert.Contains("Adeguamento energetico: 22,50 €", full); Assert.DoesNotContain("provvisorio", full);
+        // Quota spese: 250 / 2,5 = 100 per l'adulto, 50 per il bambino. Totale: 150 + 3 + 22,50 + 100 = 275,50.
+        Assert.Contains("Spese comuni, la tua quota: 100 €", full); Assert.Contains("Totale per te: 275,50 €", full);
+        Assert.Contains("Già versato o anticipato: 250 €", full); Assert.Contains("Ancora da versare: 25,50 €", full);
+        // Nucleo: adulto 275,50 + bambino (75 + 3 + 50 = 128) = 403,50.
+        Assert.Contains("Nucleo Famiglia Sintetica: 403,50 €", full);
+        Assert.Contains("Ancora da versare: 153,50 €", full);
     }
 
     [Fact]
