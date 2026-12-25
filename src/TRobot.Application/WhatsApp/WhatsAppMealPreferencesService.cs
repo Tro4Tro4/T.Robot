@@ -22,7 +22,7 @@ public sealed partial class WhatsAppService
             ReplyText: text, ReplyOperationId: operationId, ReplyPrivately: true);
         if (!starting && !valid) return null;
         if (!input.IsPrivate && !starting)
-            return Reply("Hai un dialogo preferenze aperto. Completalo o scrivi !annulla in privato prima di proporre un piatto.");
+            return Reply("✋ Hai un dialogo preferenze aperto. Una cosa alla volta, umano: completalo o scrivi !annulla in privato prima di proporre un piatto.");
 
         var proposals = await store.FindAsync<MealProposalSession>(connection.EventId, voter, ct);
         var waiting = starting && proposals is not null && proposals.Step == MealProposalStep.Day
@@ -30,14 +30,14 @@ public sealed partial class WhatsAppService
         if (starting && !waiting && proposals is not null && proposals.Step != MealProposalStep.Closed
             && proposals.ActorId == actor && proposals.GroupId == connection.GroupId && proposals.ConnectionRevision == connection.Revision
             && proposals.IdentityFingerprint == identity && now >= proposals.StartedAtUtc && now < proposals.ExpiresAtUtc)
-            return Reply("Hai una proposta aperta. Completala o scrivi !annulla in privato prima di iniziare le preferenze.");
+            return Reply("✋ Hai una proposta aperta. Una cosa alla volta, umano: completala o scrivi !annulla in privato prima di iniziare le preferenze.");
 
         var voting = new MealVotingService(store, operations, clock);
         var page = await voting.ReadAsync(actor, connection.EventId, ct);
         var cycle = page.CurrentCycle;
         if (cycle is null || cycle.State is MealVotingState.Collection or MealVotingState.Preparation)
         {
-            session?.Close(); return Reply("Le preferenze non sono ancora aperte. Gli organizzatori stanno preparando l'elenco, con la velocità tipica degli umani.");
+            session?.Close(); return Reply("⏳ Le preferenze non sono ancora aperte. Gli organizzatori stanno preparando l'elenco, con la velocità tipica degli umani.");
         }
         IReadOnlyList<MealVotingPerson> people;
         try { people = await voting.ReadVoterAsync(actor, connection.EventId, voter, ct); }
@@ -46,9 +46,9 @@ public sealed partial class WhatsAppService
         {
             await RequireAdmin(actor, connection.EventId, ct);
             session?.Close();
-            return Reply("Per le preferenze serve una classificazione adulta attiva. Chiedi agli organizzatori di verificare la tua scheda e i collegamenti dei figli.");
+            return Reply("🚫 Per le preferenze serve una classificazione adulta attiva. La maturità non la pretendo. Chiedi agli organizzatori di verificare la tua scheda e i collegamenti dei figli.");
         }
-        if (people.Count == 0) { session?.Close(); return Reply("Per votare serve la classificazione adulta e il collegamento dei figli aggiornato dagli organizzatori."); }
+        if (people.Count == 0) { session?.Close(); return Reply("🚫 Per votare serve la classificazione adulta e il collegamento dei figli aggiornato dagli organizzatori. Tormenta loro, non me."); }
         var sortedPeople = people.OrderBy(x => x.PersonId).ToArray();
         // Only a preference dialogue that really starts ends the wait for another dish.
         if (waiting) proposals!.Close();
@@ -62,12 +62,12 @@ public sealed partial class WhatsAppService
         if (session.CycleId != cycle.Id || session.CycleRevision != cycle.Revision
             || session.PersonOptions != MealPreferenceSession.Encode(sortedPeople.Select(x => x.PersonId)))
         {
-            session.Close(); return Reply("Elenco o persone gestibili cambiati. Scrivi !preferenze nel gruppo per ricaricare.");
+            session.Close(); return Reply("🔄 Elenco o persone gestibili cambiati mentre ci pensavi. Scrivi !preferenze nel gruppo per ricaricare.");
         }
         if (input.IsPrivate && input.TimestampUnixSeconds < new DateTimeOffset(session.StartedAtUtc).ToUnixTimeSeconds()) return new(false);
         var text = input.Text.Trim();
         if (input.IsPrivate && text.Equals("!annulla", StringComparison.OrdinalIgnoreCase))
-        { session.Close(); return Reply("Modifiche annullate. Lavoro sprecato, come previsto. Le preferenze gia confermate restano salvate."); }
+        { session.Close(); return Reply("🗑️ Modifiche annullate. Lavoro sprecato, come previsto. Le preferenze già confermate restano salvate."); }
         if (input.IsPrivate && text.Equals("!cambia", StringComparison.OrdinalIgnoreCase)) session.ResetPerson();
         else if (input.IsPrivate && !text.Equals("!preferenze", StringComparison.OrdinalIgnoreCase))
         {
@@ -98,7 +98,7 @@ public sealed partial class WhatsAppService
                 case MealPreferenceStep.Confirmation:
                     var current = await voting.ReadBallotAsync(actor, connection.EventId, voter, session.PersonId!.Value, session.Day!.Value, session.Meal!.Value, ct);
                     if (current.BallotRevision != session.BallotRevision || current.EligibilityFingerprint != session.EligibilityFingerprint)
-                    { session.Close(); return Reply("Presenze o preferenze cambiate. Scrivi !preferenze nel gruppo e ricontrolla il riepilogo."); }
+                    { session.Close(); return Reply("🔄 Presenze o preferenze cambiate mentre ci pensavi. Scrivi !preferenze nel gruppo e ricontrolla il riepilogo."); }
                     var entries = current.Entries.ToArray();
                     var selected = MealPreferenceSession.Decode(session.SelectedIds).ToHashSet();
                     if (text.StartsWith("!pagina ", StringComparison.OrdinalIgnoreCase) && int.TryParse(text[8..].Trim(), out var number))
@@ -112,7 +112,7 @@ public sealed partial class WhatsAppService
                         else if (text.Equals("!conferma", StringComparison.OrdinalIgnoreCase))
                         {
                             var count = Math.Max(1, (selected.Count + 4) / 5);
-                            if (!session.HasReviewed(count)) return Reply("Controlla tutte le pagine del riepilogo con !pagina N, poi !conferma.\n" + PreferenceReview(session, entries, sortedPeople));
+                            if (!session.HasReviewed(count)) return Reply("🔎 Controlla tutte le pagine del riepilogo con !pagina N, poi !conferma. Firmare senza leggere è proprio da umani.\n" + PreferenceReview(session, entries, sortedPeople));
                             if (!current.CanVote) return Reply(current.ExclusionReason ?? "Non puoi votare per questo pasto.");
                             try
                             {
@@ -120,8 +120,8 @@ public sealed partial class WhatsAppService
                                     new(operationId, cycle.Id, cycle.Revision, voter, session.PersonId.Value, session.Day.Value, session.Meal.Value,
                                         selected.ToArray(), session.BallotRevision, session.EligibilityFingerprint), ct);
                             }
-                            catch (LocalConflictException) { session.Close(); return Reply("I dati sono cambiati. Nessuna preferenza modificata: riparti con !preferenze nel gruppo."); }
-                            session.Close(); return Reply("Preferenze salvate. Gusti discutibili, ma salvati. Per altri pasti o persone scrivi !preferenze nel gruppo.");
+                            catch (LocalConflictException) { session.Close(); return Reply("🔄 I dati sono cambiati mentre ci pensavi. Nessuna preferenza modificata: riparti con !preferenze nel gruppo."); }
+                            session.Close(); return Reply("🎉 Preferenze salvate. Gusti discutibili, ma salvati. Per altri pasti o persone scrivi !preferenze nel gruppo.");
                         }
                     }
                     else if (text.Equals("!conferma", StringComparison.OrdinalIgnoreCase) || text.Equals("!riepilogo", StringComparison.OrdinalIgnoreCase))
@@ -147,14 +147,14 @@ public sealed partial class WhatsAppService
             }
         }
         if (session.Step == MealPreferenceStep.Person)
-            return Reply("Per chi vuoi consultare le preferenze? Tanto i miei gusti sono migliori.\n" + string.Join('\n', sortedPeople.Skip((session.Page - 1) * 5).Take(5)
+            return Reply("🗳️ Per chi vuoi consultare le preferenze? Tanto i miei gusti sono migliori.\n" + string.Join('\n', sortedPeople.Skip((session.Page - 1) * 5).Take(5)
                 .Select((x, i) => $"{(session.Page - 1) * 5 + i + 1}. {(x.PersonId == voter ? "Per me" : SafeMealDish(x.Name))}"))
                 + $"\nPagina {session.Page}/{Math.Max(1, (sortedPeople.Length + 4) / 5)}. !pagina N per sfogliare."
                 + "\nScrivi il numero. Cinque minuti dall'avvio; !annulla interrompe.");
         if (session.Step == MealPreferenceStep.Day)
-            return Reply("Per quale giorno? Scrivi gg/mm/aaaa. Giorni disponibili:\n" + string.Join(", ", page.Entries.Where(x => x.CycleId == cycle.Id && page.CurrentCounts.Any(c => c.EntryId == x.Id)).Select(x => x.Day).Distinct().Order().Select(x => x.ToString("dd/MM/yyyy")))
+            return Reply("📅 Per quale giorno? Scrivi gg/mm/aaaa, il calendario non morde. Giorni disponibili:\n" + string.Join(", ", page.Entries.Where(x => x.CycleId == cycle.Id && page.CurrentCounts.Any(c => c.EntryId == x.Id)).Select(x => x.Day).Distinct().Order().Select(x => x.ToString("dd/MM/yyyy")))
                 + "\n!cambia torna alla scelta della persona.");
-        if (session.Step == MealPreferenceStep.Meal) return Reply("Quale pasto? 1 = colazione, 2 = pranzo, 3 = cena.\n!cambia torna alla persona.");
+        if (session.Step == MealPreferenceStep.Meal) return Reply("🍽️ Quale pasto? Tre numeri, puoi farcela.\n1 = colazione\n2 = pranzo\n3 = cena\n!cambia torna alla persona.");
         var view = await voting.ReadBallotAsync(actor, connection.EventId, voter, session.PersonId!.Value, session.Day!.Value, session.Meal!.Value, ct);
         if (session.Step == MealPreferenceStep.Confirmation) return Reply(PreferenceReview(session, view.Entries.ToArray(), sortedPeople));
         var choices = MealPreferenceSession.Decode(session.SelectedIds).ToHashSet();
@@ -165,7 +165,7 @@ public sealed partial class WhatsAppService
             return $"{(session.Page - 1) * 5 + offset + 1}. {(choices.Contains(entry.Id) ? "[scelto] " : "")}{SafeMealDish(entry.Name)}\nAdulti {count?.Adults ?? 0}, bambini {count?.Children ?? 0}, totale {count?.Total ?? 0}";
         });
         var label = cycle.State == MealVotingState.Closed ? "Risultato alla chiusura" : "Risultati provvisori";
-        return Reply($"{session.Day:dd/MM/yyyy} - {MealLabel(session.Meal!.Value)}. {label}.\n" + string.Join('\n', lines)
+        return Reply($"📊 {session.Day:dd/MM/yyyy} - {MealLabel(session.Meal!.Value)}. {label}.\n" + string.Join('\n', lines)
             + $"\nPagina {session.Page}/{Math.Max(1, (view.Entries.Count + 4) / 5)}. !pagina N per sfogliare."
             + (view.CanVote ? "\nScrivi numeri separati da virgola per aggiungere/togliere scelte, tutti o nessuna. !riepilogo per controllare e confermare." : "\n" + view.ExclusionReason)
             + "\n!cambia per persona/giorno/pasto; !annulla per uscire.");
@@ -176,9 +176,9 @@ public sealed partial class WhatsAppService
         var selected = MealPreferenceSession.Decode(session.SelectedIds).ToHashSet();
         var chosen = entries.Where(x => selected.Contains(x.Id)).ToArray();
         var person = people.Single(x => x.PersonId == session.PersonId);
-        return $"Riepilogo per {SafeMealDish(person.Name)}: {session.Day:dd/MM/yyyy}, {MealLabel(session.Meal!.Value)}.\n"
+        return $"🧾 Riepilogo per {SafeMealDish(person.Name)}: {session.Day:dd/MM/yyyy}, {MealLabel(session.Meal!.Value)}.\n"
             + (chosen.Length == 0 ? "Nessuna preferenza: le scelte precedenti saranno rimosse." : string.Join('\n', chosen.Skip((session.Page - 1) * 5).Take(5).Select(x => "- " + SafeMealDish(x.Name))))
-            + $"\n{chosen.Length} piatti scelti. Pagina {session.Page}/{Math.Max(1, (chosen.Length + 4) / 5)}. !pagina N per il resto."
+            + $"\n{Count(chosen.Length, "piatto scelto", "piatti scelti")}. Pagina {session.Page}/{Math.Max(1, (chosen.Length + 4) / 5)}. !pagina N per il resto."
             + "\n!conferma salva dopo il controllo di tutte le pagine; !modifica torna alle scelte; !annulla scarta le modifiche.";
     }
 }

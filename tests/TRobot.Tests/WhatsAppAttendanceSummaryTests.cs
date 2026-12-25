@@ -66,7 +66,7 @@ public sealed partial class WhatsAppIntegrationTests
         Assert.DoesNotContain("non specificata", text);
         Assert.Contains("Indecisi: 1 · Assenti: 1 · Senza risposta: 1", text);
         Assert.Contains("soggiorno da completare: 3", text);
-        Assert.Contains("2 confermati · 1 adulti · 1 bambini", text);
+        Assert.Contains("2 confermati · 1 adulto · 1 bambino", text);
         Assert.Contains("Famiglia ＊Dolci＊ !comando ", text); Assert.DoesNotContain("\u202e", text, StringComparison.Ordinal);
         Assert.DoesNotContain("NOME INDIVIDUALE", text); Assert.DoesNotContain("NUCLEO NON", text);
         Assert.DoesNotContain("ALTRO EVENTO", text); Assert.DoesNotContain("30/12", text);

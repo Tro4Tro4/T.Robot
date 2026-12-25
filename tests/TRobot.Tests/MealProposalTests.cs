@@ -233,7 +233,7 @@ public sealed partial class WhatsAppIntegrationTests
         Assert.Contains("Un altro piatto?", (await ProposeDish(service, "one", "31/12", "Lasagne", clock.Utc)).ReplyText);
         // Ogni piatto ha i propri cinque minuti.
         clock.Utc = Now.AddMinutes(4); Assert.Contains("Per quale giorno", (await Say("sì", "again-yes")).ReplyText);
-        Assert.Contains("Non ho capito", (await Say("boh", "again-what")).ReplyText);
+        var unclear = (await Say("boh", "again-what")).ReplyText; Assert.Contains("Non ho capito", unclear); Assert.Contains("Un altro piatto?", unclear); Assert.DoesNotContain("cinque minuti", unclear);
         await ProposeDish(service, "two", "30/12", "Risotto", clock.Utc);
         Assert.Equal(Now.AddMinutes(9), (await db.Set<MealProposalSession>().SingleAsync()).ExpiresAtUtc);
         // Annullare il terzo non tocca i primi due.
@@ -304,6 +304,29 @@ public sealed partial class WhatsAppIntegrationTests
         db.ChangeTracker.Clear();
         Assert.Equal(MealProposalStep.Meal, (await db.Set<MealProposalSession>().SingleAsync(x => x.EventId == next.Id)).Step);
         Assert.Equal(MealProposalStep.Closed, (await db.Set<MealProposalSession>().SingleAsync(x => x.EventId == f.EventId)).Step);
+    }
+
+    [Fact]
+    public async Task MisunderstoodAnswersSaySoAtEveryStepBeforeAskingAgain()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); await Activate(p, f, service); await SetStayEvent(p, f); await ConfirmMealProposalStay(p, f.EventId);
+        const string sorry = "Non ho capito, e la colpa è tua.";
+        await service.IncomingAsync(Incoming("!proponi", "sorry-start"));
+        var n = 0;
+        async Task<string> Say(string text) => (await service.IncomingAsync(Incoming(text, "sorry-" + n++) with { IsPrivate = true })).ReplyText!;
+        async Task Step(string wrong, string question, string right, string next)
+        {
+            var again = await Say(wrong); Assert.Contains(sorry, again); Assert.Contains(question, again);
+            var ok = await Say(right); Assert.DoesNotContain(sorry, ok); Assert.Contains(next, ok);
+        }
+        Assert.Contains(sorry, await Say("15/06")); await Step("domani", "Per quale giorno", "31/12", "Per quale pasto");
+        await Step("merenda", "Per quale pasto", "cena", "Quale piatto");
+        Assert.Contains(sorry, await Say(new string('a', 201))); await Step("!boh", "Quale piatto", "Lasagne", "Lo cucini tu");
+        await Step("forse", "Lo cucini tu", "2", "Ti offri di cucinare");
+        await Step("ok", "Ti offri di cucinare", "!conferma", "Un altro piatto?");
+        // Un giorno fuori soggiorno e' capito: spiega solo il motivo.
+        var outside = await Say("05/01"); Assert.Contains("fuori dal tuo soggiorno", outside); Assert.DoesNotContain(sorry, outside);
     }
 
     [Fact]

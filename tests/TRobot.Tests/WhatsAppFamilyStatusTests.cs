@@ -59,7 +59,7 @@ public sealed partial class WhatsAppIntegrationTests
         Assert.True(question.Handled); Assert.Null(question.Reaction); Assert.NotNull(question.ReplyOperationId);
         Assert.Contains($"Segnato \"{label}\" per te", question.ReplyText);
         Assert.Contains("Vale per tutta la famiglia Rossi test?", question.ReplyText);
-        Assert.Contains("no per te e 1 bambini collegati", question.ReplyText);
+        Assert.Contains("no per te e 1 bambino collegato", question.ReplyText);
         Assert.DoesNotContain("sintetic", question.ReplyText);
         Assert.True(question.ReplyText!.Length < 2000);
         Assert.Equal(status, await StatusOf(db, person));
@@ -103,7 +103,7 @@ public sealed partial class WhatsAppIntegrationTests
         var family = await SetFamily(p, f, person); var db = p.GetRequiredService<TRobotDbContext>();
         await service.IncomingAsync(Incoming("!presenza forse", "family-status"));
         var answer = await service.IncomingAsync(Incoming("no", "family-no"));
-        Assert.Equal("👌 Segnato \"forse\" per te e 1 bambini collegati.", answer.ReplyText);
+        Assert.Equal("👌 Segnato \"forse\" per te e 1 bambino collegato.", answer.ReplyText);
         Assert.Equal(ParticipationStatus.Undecided, await StatusOf(db, person));
         Assert.Equal(ParticipationStatus.Undecided, await StatusOf(db, family.Child));
         Assert.Equal(ParticipationStatus.Confirmed, await StatusOf(db, family.Spouse));

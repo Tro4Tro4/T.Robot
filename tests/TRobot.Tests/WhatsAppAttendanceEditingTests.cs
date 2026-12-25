@@ -162,7 +162,7 @@ public sealed partial class WhatsAppIntegrationTests
             await service.IncomingAsync(Incoming("30/12", "arrival"));
         }
         var summary = await service.IncomingAsync(Incoming("2", "days"));
-        Assert.Contains("no per te e 1 bambini collegati", summary.ReplyText);
+        Assert.Contains("no per te e 1 bambino collegato", summary.ReplyText);
         Assert.DoesNotContain("NOME INDIVIDUALE", summary.ReplyText);
         if (kind == "link-change") (await db.Set<HouseholdMember>().SingleAsync(x => x.Id == childMember.Id)).Update(HouseholdMemberKind.Child, otherMember.Id, true);
         if (kind == "child-stay-change") { var stay = new AttendanceStay(f.EventId, child); stay.Set(new(2030, 12, 29), 6); db.Add(stay); }

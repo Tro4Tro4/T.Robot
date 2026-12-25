@@ -92,7 +92,7 @@ public sealed partial class WhatsAppService
                     + feeByPerson.Values.Sum(x => x.Amount);
                 var familySettled = rows.Sum(x => Balance(x.PersonId).Advanced + Balance(x.PersonId).Paid - Balance(x.PersonId).Received);
                 text += $"\n👨‍👩‍👧 *Nucleo {SafeAttendanceName(name)}: {Eur(familyTotal)}*\n"
-                    + $"{Number(rows.Length)} persone: {Number(rows.Count(x => !x.IsChild))} adulti e {Number(rows.Count(x => x.IsChild))} bambini";
+                    + $"{Number(rows.Length)} persone: {Count(rows.Count(x => !x.IsChild), "adulto", "adulti")} e {Count(rows.Count(x => x.IsChild), "bambino", "bambini")}";
                 var incomplete = rows.Length - priced.Length + priced.Count(x => x.EnergyPending)
                     + feeByPerson.Values.Count(x => x.SurchargePending);
                 if (incomplete > 0) text += $" (provvisorio: per {Number(incomplete)} manca qualche voce)";

@@ -179,8 +179,8 @@ public sealed partial class WhatsAppService
         }
         var fixedStay = await AttendanceSettingsAsync(connection.EventId, ct) is { AskStayDates: false };
         var saved = text != "no" && dialogue.HouseholdId.HasValue ? (fixedStay ? "🎉 Presenza salvata per tutta la famiglia! Umani in confezione risparmio." : "🎉 Presenza e date salvate per tutta la famiglia! Umani in confezione risparmio.")
-            : targets.Count > 1 && !fixedStay && dialogue.Days == 1 ? $"🎉 Presenza in giornata salvata per te e {Number(targets.Count - 1)} bambini collegati! Mangiate e sparite: vi ammiro."
-            : targets.Count > 1 ? $"🎉 {(fixedStay ? "Presenza" : "Soggiorno")} salvat{(fixedStay ? "a" : "o")} per te e {Number(targets.Count - 1)} bambini collegati! Io ho fatto tutto, tu hai premuto due tasti. Prego."
+            : targets.Count > 1 && !fixedStay && dialogue.Days == 1 ? $"🎉 Presenza in giornata salvata per te e {Count(targets.Count - 1, "bambino collegato", "bambini collegati")}! Mangiate e sparite: vi ammiro."
+            : targets.Count > 1 ? $"🎉 {(fixedStay ? "Presenza" : "Soggiorno")} salvat{(fixedStay ? "a" : "o")} per te e {Count(targets.Count - 1, "bambino collegato", "bambini collegati")}! Io ho fatto tutto, tu hai premuto due tasti. Prego."
             : !fixedStay && dialogue.Days == 1 ? "🎉 Presenza in giornata salvata! Mangi e sparisci: ti ammiro. Per correggerla usa !presenza modifica."
             : fixedStay ? "🎉 Presenza salvata! Io ho fatto tutto, tu hai premuto due tasti. Prego." : "🎉 Soggiorno salvato! Io ho fatto tutto, tu hai premuto due tasti. Prego. Per correggerlo usa !presenza modifica.";
         if (lead is not null) saved = lead + "\n📅 La tua presenza vale per la data dell'evento.";
@@ -222,7 +222,7 @@ public sealed partial class WhatsAppService
         var family = await store.FindAsync<Household>(connection.EventId, household.Value, ct);
         var children = (await AttendanceIndividualTargetsAsync(connection.EventId, participant.PersonId, ct)).Count - 1;
         return $"👨‍👩‍👧 Segnato \"{FamilyStatusLabel(status)}\" per te. Vale per tutta la famiglia {SafeAttendanceName(family!.Name)}?\nSì per tutti, no "
-            + (children == 0 ? "solo per te" : $"per te e {Number(children)} bambini collegati") + ". !annulla lascia solo te.";
+            + (children == 0 ? "solo per te" : $"per te e {Count(children, "bambino collegato", "bambini collegati")}") + ". !annulla lascia solo te.";
     }
 
     // Runs within IncomingAsync's transaction; other members change only after an explicit, fresh answer.
@@ -262,7 +262,7 @@ public sealed partial class WhatsAppService
         }
         dialogue.Close();
         return text != "no" ? $"👨‍👩‍👧 Fatto! \"{label}\" per tutta la famiglia." + (status == ParticipationStatus.Absent ? "" : " Umani in confezione risparmio.")
-            : targets.Count > 1 ? $"👌 Segnato \"{label}\" per te e {Number(targets.Count - 1)} bambini collegati."
+            : targets.Count > 1 ? $"👌 Segnato \"{label}\" per te e {Count(targets.Count - 1, "bambino collegato", "bambini collegati")}."
             : $"👌 Va bene: \"{label}\" resta solo per te.";
     }
 
@@ -278,7 +278,7 @@ public sealed partial class WhatsAppService
             var family = await store.FindAsync<Household>(connection.EventId, household.Value, ct);
             var children = (await AttendanceIndividualTargetsAsync(connection.EventId, participant.PersonId, ct)).Count - 1;
             return summary + $"👨‍👩‍👧 Confermi {(fixedStay ? "la presenza" : "le stesse date")} per tutta la famiglia {SafeAttendanceName(family!.Name)}?\nSì per tutti, no "
-                + (children == 0 ? "solo per te" : $"per te e {Number(children)} bambini collegati") + ". !annulla per interrompere.";
+                + (children == 0 ? "solo per te" : $"per te e {Count(children, "bambino collegato", "bambini collegati")}") + ". !annulla per interrompere.";
         }
         if (!fixedStay && days == 1)
             return summary + "✅ Confermi la visita in giornata? Sì per salvare, no per ricominciare e rovinarmi la giornata.";

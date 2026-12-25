@@ -31,10 +31,10 @@ public sealed partial class WhatsAppService
             .Select(h => (Household: h, Members: members.Where(x => x.HouseholdId == h.Id).ToArray()))
             .Where(x => x.Members.Length > 0)
             .Select(x => $"🏡 *{OperationalListText.PublicText(x.Household.Name)}*\n"
-                + $"{Number(x.Members.Length)} confermati · {Number(x.Members.Count(m => m.Kind == HouseholdMemberKind.Adult))} adulti · {Number(x.Members.Count(m => m.Kind == HouseholdMemberKind.Child))} bambini")
+                + $"{Count(x.Members.Length, "confermato", "confermati")} · {Count(x.Members.Count(m => m.Kind == HouseholdMemberKind.Adult), "adulto", "adulti")} · {Count(x.Members.Count(m => m.Kind == HouseholdMemberKind.Child), "bambino", "bambini")}")
             .ToArray();
         var pages = Math.Max(1, (blocks.Length + 4) / 5);
-        if (page > pages) return $"ℹ️ Pagina inesistente. Come la tua mira.\nDisponibili {Number(pages)} pagine. Riparti da:\n{summaryCommand} 1";
+        if (page > pages) return $"ℹ️ Pagina inesistente. Come la tua mira.\n{PagesAvailable(pages)} Riparti da:\n{summaryCommand} 1";
         var dateHeading = day.HasValue ? " · " + day.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : "";
         // Quote di partecipazione: solo totali aggregati, mai importi individuali. Nel riepilogo giornaliero non c'entrano.
         var fees = day.HasValue ? null : await ParticipationFeeService.ComputeAsync(store, eventId, ct);
@@ -72,4 +72,6 @@ public sealed partial class WhatsAppService
     }
 
     private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+    private static string Count(int value, string one, string many) => $"{Number(value)} {(value == 1 ? one : many)}";
+    private static string PagesAvailable(int pages) => pages == 1 ? "Disponibile 1 pagina." : $"Disponibili {Number(pages)} pagine.";
 }

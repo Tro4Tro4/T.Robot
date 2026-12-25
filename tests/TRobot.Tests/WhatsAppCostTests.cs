@@ -45,7 +45,7 @@ public sealed partial class WhatsAppIntegrationTests
         Assert.True(reply.Handled); Assert.True(reply.ReplyPrivately); Assert.Null(reply.Reaction);
         Assert.Contains("Affitto: 150 €", text); Assert.Contains("Tassa di soggiorno: 3 €", text);
         Assert.Contains("da definire", text); Assert.Contains("Totale per te: 153 €", text); Assert.Contains("provvisorio", text);
-        Assert.Contains("Nucleo Famiglia Sintetica: 231 €", text); Assert.Contains("1 adulti e 1 bambini", text);
+        Assert.Contains("Nucleo Famiglia Sintetica: 231 €", text); Assert.Contains("1 adulto e 1 bambino", text);
         Assert.DoesNotContain("NOME INDIVIDUALE PRIVATO", text); Assert.True(text.Length < 2000);
 
         // Tutti e tre nello stesso appartamento: 15 EUR a notte divisi per 3 occupanti = 15 a testa in 3 notti.

@@ -84,7 +84,7 @@ public sealed partial class WhatsAppService
         var kind = command == "!menu" ? WhatsAppListKind.Menu : WhatsAppListKind.Todo;
         var pages = await ListPagesAsync(connection.EventId, kind, ct);
         if (!await IsApprovedAsync(connection, kind, ListFingerprint(connection, kind, pages), ct)) return UnapprovedList;
-        return page <= pages.Count ? pages[page - 1] : $"ℹ️ Pagina inesistente. Come la tua mira.\nDisponibili {pages.Count} pagine. Riparti da:\n{command} 1";
+        return page <= pages.Count ? pages[page - 1] : $"ℹ️ Pagina inesistente. Come la tua mira.\n{PagesAvailable(pages.Count)} Riparti da:\n{command} 1";
     }
 
     private string ListFingerprint(WhatsAppConnection connection, WhatsAppListKind kind, IReadOnlyList<string> pages) =>

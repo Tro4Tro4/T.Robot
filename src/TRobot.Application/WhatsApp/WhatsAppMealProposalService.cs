@@ -97,7 +97,7 @@ public sealed partial class WhatsAppService
             if ((!input.IsPrivate || valid) && cycles.Any() && cycles.All(x => x.State != MealVotingState.Collection))
             {
                 session?.Close(); store.Add(receipt); await store.SaveAsync(token);
-                return new(true, ReplyText: "La raccolta delle proposte e chiusa. Scrivi !preferenze nel gruppo per consultare la votazione.",
+                return new(true, ReplyText: "🔒 La raccolta delle proposte è chiusa. I fornelli ringraziano. Scrivi !preferenze nel gruppo per consultare la votazione.",
                     ReplyOperationId: receipt.Id, ReplyPrivately: true);
             }
             // After a saved dish the dialogue waits for another one: it must never look like an unfinished proposal.
@@ -124,15 +124,16 @@ public sealed partial class WhatsAppService
                     return new WhatsAppIncomingResult(false);
                 if (text.Equals("!annulla", StringComparison.OrdinalIgnoreCase))
                 {
-                    reply = !followUp ? "Proposta annullata. Nessun piatto registrato. Gli altri ospiti ringraziano."
-                        : session.Step == MealProposalStep.Day ? MealFinished : "Questo piatto è annullato, quelli già registrati restano. Gli altri ospiti ringraziano a metà.";
+                    reply = !followUp ? "🗑️ Proposta annullata. Nessun piatto registrato. Gli altri ospiti ringraziano."
+                        : session.Step == MealProposalStep.Day ? MealFinished : "🗑️ Questo piatto è annullato, quelli già registrati restano. Gli altri ospiti ringraziano a metà.";
                     session.Close();
                 }
                 else if (followUp && session.Step == MealProposalStep.Day && IsMealFinish(text)) { session.Close(); reply = MealFinished; }
                 else if (text.Equals("!proponi", StringComparison.OrdinalIgnoreCase)) reply = MealPrompt(session, eventDate);
                 else
                 {
-                    switch (session.Step)
+                    var asked = session.Step;
+                    switch (asked)
                     {
                         case MealProposalStep.Day:
                             var day = ParseArrival(text, eventDate);
@@ -171,8 +172,12 @@ public sealed partial class WhatsAppService
                             }
                             break;
                     }
-                    reply = success ? "Proposta registrata per gli organizzatori. Io non ho lo stomaco, e per una volta mi sento fortunato.\n\n" + MealAnother
-                        : rejection is null ? followUp && session.Step == MealProposalStep.Day && !IsMealContinue(text) ? "Non ho capito, e la colpa è tua. " + MealAnother : MealPrompt(session, eventDate)
+                    reply = success ? "🎉 Proposta registrata per gli organizzatori. Io non ho lo stomaco, e per una volta mi sento fortunato.\n\n" + MealAnother + " Hai altri cinque minuti."
+                        // Same step without a rejection means the answer was not understood: say so before asking again.
+                        : rejection is null ? session.Step != asked ? MealPrompt(session, eventDate)
+                            : followUp && asked == MealProposalStep.Day
+                                ? IsMealContinue(text) ? MealPrompt(session, eventDate) : MealMisunderstood + MealAnother
+                                : MealMisunderstood + MealPrompt(session, eventDate)
                         : rejection + (session.Step == MealProposalStep.Day ? "\n" + MealPrompt(session, eventDate) : "");
                 }
             }
@@ -262,24 +267,25 @@ public sealed partial class WhatsAppService
 
     private static string? MealProposalIneligible(EventParticipant participant, AttendanceStay? stay, DateOnly day)
     {
-        if (participant.Status != ParticipationStatus.Confirmed) return "Per proporre un piatto serve la tua presenza confermata.";
-        if (stay is null || stay.Days < 1 || stay.Arrival == default) return "Per proporre un piatto serve il tuo soggiorno con le date confermate.";
-        return day < stay.Arrival || day > stay.LastDay ? $"Giorno fuori dal tuo soggiorno confermato, dal {stay.Arrival:dd/MM/yyyy} al {stay.LastDay:dd/MM/yyyy}." : null;
+        if (participant.Status != ParticipationStatus.Confirmed) return "🚫 Per proporre un piatto serve la tua presenza confermata. Prima vieni, poi ordini.";
+        if (stay is null || stay.Days < 1 || stay.Arrival == default) return "🚫 Per proporre un piatto serve il tuo soggiorno con le date confermate. Sono un genio, non un indovino.";
+        return day < stay.Arrival || day > stay.LastDay ? $"📅 Giorno fuori dal tuo soggiorno confermato, dal {stay.Arrival:dd/MM/yyyy} al {stay.LastDay:dd/MM/yyyy}. Cucini per corrispondenza?" : null;
     }
 
-    private const string MealAnother = "🍽️ Un altro piatto? Scrivi direttamente il giorno (gg/mm) e ripartiamo, oppure *fine* per terminare. Hai altri cinque minuti.";
-    private const string MealFinished = "Finito! I piatti già registrati sono al sicuro. Il tuo stomaco, non so. 🤖";
+    private const string MealMisunderstood = "🤖 Non ho capito, e la colpa è tua.\n";
+    private const string MealAnother = "🍽️ Un altro piatto? Scrivi direttamente il giorno (gg/mm) e ripartiamo, oppure *fine* per terminare.";
+    private const string MealFinished = "👌 Finito! I piatti già registrati sono al sicuro. Il tuo stomaco, non so. 🤖";
     private static bool IsMealFinish(string text) => text.Replace(",", "").TrimEnd('.', '!').ToLowerInvariant()
         is "fine" or "no" or "no grazie" or "basta" or "stop" or "termina" or "ho finito" or "grazie";
     private static bool IsMealContinue(string text) => text.TrimEnd('.', '!').ToLowerInvariant() is "si" or "sì" or "ok" or "altro" or "un altro";
 
     private static string MealPrompt(MealProposalSession session, DateOnly eventDate) => session.Step switch
     {
-        MealProposalStep.Day => $"Per quale giorno proponi un piatto? Scrivi gg/mm oppure gg/mm/aaaa, dal {eventDate.AddDays(-31):dd/MM/yyyy} al {eventDate.AddDays(31):dd/MM/yyyy}. Puoi proporre solo nei giorni del tuo soggiorno con presenza confermata, inclusi arrivo e ultimo giorno. Hai cinque minuti dall'avvio. !annulla interrompe.",
-        MealProposalStep.Meal => "Per quale pasto? 1 = colazione, 2 = pranzo, 3 = cena.",
-        MealProposalStep.Dish => "Quale piatto proponi? Stupiscimi, se ci riesci. Scrivi solo il nome, massimo 200 caratteri.",
-        MealProposalStep.Availability => "1 = solo suggerimento, 2 = mi offro di cucinarlo.",
-        MealProposalStep.Confirmation => $"Riepilogo: {session.Day:dd/MM/yyyy}, {MealLabel(session.Meal!.Value)}, {SafeMealDish(session.DishName!)}.\n{(session.OffersToCook == true ? "Ti offri di cucinare." : "Solo suggerimento.")}\nScrivi !conferma per registrare oppure !annulla. La scadenza resta cinque minuti dall'avvio.",
+        MealProposalStep.Day => $"📅 Per quale giorno proponi un piatto? Scrivi gg/mm oppure gg/mm/aaaa, dal {eventDate.AddDays(-31):dd/MM/yyyy} al {eventDate.AddDays(31):dd/MM/yyyy}.\nValgono solo i giorni del tuo soggiorno confermato, arrivo e ultimo giorno inclusi: niente banchetti a distanza.\nHai cinque minuti in tutto per questo piatto. !annulla interrompe.",
+        MealProposalStep.Meal => "🍽️ Per quale pasto? Tre numeri, puoi farcela.\n1 = colazione\n2 = pranzo\n3 = cena",
+        MealProposalStep.Dish => "🍝 Quale piatto proponi? Stupiscimi, se ci riesci. Scrivi solo il nome, massimo 200 caratteri.",
+        MealProposalStep.Availability => "🧑‍🍳 Lo cucini tu o dai solo ordini? Dare ordini è il mio mestiere.\n1 = solo suggerimento\n2 = mi offro di cucinarlo",
+        MealProposalStep.Confirmation => $"🧾 Riepilogo, perché di te non mi fido:\n📅 {session.Day:dd/MM/yyyy}, {MealLabel(session.Meal!.Value)}\n🍝 {SafeMealDish(session.DishName!)}\n{(session.OffersToCook == true ? "🧑‍🍳 Ti offri di cucinare. Preparo l'estintore." : "💡 Solo suggerimento. Che lavorino gli altri.")}\n\nScrivi !conferma per registrare oppure !annulla. I cinque minuti di questo piatto stanno già correndo.",
         _ => "Scrivi !proponi nel gruppo per una nuova proposta."
     };
     private static string SafeMealDish(string text) => new(text.Select(c => c is '*' or '_' or '~' or '`' or '@' ? ' ' : c).ToArray());

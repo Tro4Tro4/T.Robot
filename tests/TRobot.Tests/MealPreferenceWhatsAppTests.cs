@@ -141,7 +141,7 @@ public sealed partial class WhatsAppIntegrationTests
         var store = p.GetRequiredService<ILocalStore>(); var voting = new MealVotingService(store, new(store, clock), clock);
         var cycle = await voting.StartCycleAsync(f.OrganizerPersonId, f.EventId, Guid.NewGuid());
         await voting.CloseCollectionAsync(f.OrganizerPersonId, f.EventId, cycle, 0);
-        Assert.Contains("raccolta delle proposte e chiusa", (await service.IncomingAsync(Incoming("!conferma", "ov-confirm") with { IsPrivate = true })).ReplyText);
+        Assert.Contains("raccolta delle proposte è chiusa", (await service.IncomingAsync(Incoming("!conferma", "ov-confirm") with { IsPrivate = true })).ReplyText);
         Assert.Equal("Fonte gia confermata", (await db.Set<MealProposal>().SingleAsync()).DishName);
     }
 
