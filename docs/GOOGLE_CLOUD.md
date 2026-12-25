@@ -141,9 +141,9 @@ La prova di quella migrazione su copia sintetica era comunque positiva: storia a
 
 ### Stato dopo il rilascio M42 e M43 (25 dicembre 2026)
 
-- Web attivo: `testi-bot-20261225-x64` (commit `072a44c`), DB a `20261225093948_EventClosure`. Gateway attivo: `bender-m42-20261225-x64` (commit `ca54197`, branch `correzione/gateway-sempre-attivo`, non ancora unita a `main`). 62 tabelle.
+- Web attivo: `camere-20261225-x64` (commit `4794a61`), DB a `20261225093948_EventClosure`. Gateway attivo: `bender-m42-20261225-x64` (commit `ca54197`, branch `correzione/gateway-sempre-attivo`, non ancora unita a `main`). 62 tabelle.
 - `activate`, `verify` e `smoke.py` positivi, `restarts` a zero. Attivi watchdog, richiesta locale periodica e memoria protetta (`docs/MILESTONE_42.md`).
-- Bersaglio di rollback: Web `proposte-multiple-20261225-x64`, gateway `presenze-costi-20261211-x64`.
+- Bersaglio di rollback: Web `testi-bot-20261225-x64`, gateway `presenze-costi-20261211-x64`.
 - I prossimi rilasci devono partire da questa branch o da una `main` che la contenga: il vecchio `release.py` non sospende il watchdog.
 
 ### Accesso dalla macchina di sviluppo
