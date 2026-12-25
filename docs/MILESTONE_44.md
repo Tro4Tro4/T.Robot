@@ -30,4 +30,4 @@ Richiesta dell'utente del 25 dicembre 2026: chiudere un evento finito (Vodala 20
 
 Suite .NET 787/787 il 25 dicembre 2026, revisione indipendente APPROVED dopo la correzione di due difetti (scollegamento concorrente del dispositivo, saluto precedente dopo una riapertura).
 
-Rilasciata il 25 dicembre 2026, solo Web: `chiusura-evento-20261225-x64`, commit `f686a68`, migrazione `20261225093948_EventClosure` provata prima su copia. Attivazione, verifica e collaudo riusciti. Vodala non ancora chiusa: saluto e chiusura li conferma un amministratore dal portale.
+Rilasciata il 25 dicembre 2026, solo Web: `chiusura-evento-20261225-x64`, commit `f686a68`, migrazione `20261225093948_EventClosure` provata prima su copia. Attivazione, verifica e collaudo riusciti. Vodala 2026 chiusa da un amministratore dal portale lo stesso giorno, dopo il saluto: gruppo rilasciato, Capodanno 2027 ancora collegato.
