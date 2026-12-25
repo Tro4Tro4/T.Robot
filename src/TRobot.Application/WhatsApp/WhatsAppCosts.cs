@@ -10,9 +10,9 @@ public sealed partial class WhatsAppService
 {
     private static readonly string[] CostClosings =
     [
-        "🤫 Questi numeri li vedi solo tu: sono un robot, non una comare.",
-        "🧾 Se qualcosa non torna, ho ragione io. Ma gli organizzatori in carne e ossa ascoltano volentieri.",
-        "💳 Io faccio i conti, voi fate i bonifici: la divisione dei compiti mi sembra equa. 😎"
+        "🤫 Lo vedi solo tu. Non per gentilezza: me l'hanno programmato.",
+        "🧾 Non ti torna? Lamentati con gli organizzatori. Io ho smesso di ascoltare a \"non mi torna\".",
+        "💳 Io calcolo, tu paghi. Adoro questo rapporto. 😎"
     ];
 
     private static string Eur(decimal value) =>
@@ -39,10 +39,10 @@ public sealed partial class WhatsAppService
 
         var mine = stay.Lines.SingleOrDefault(x => x.PersonId == participant.PersonId);
         if (mine is null)
-            return "🤖 Non ti trovo tra i confermati: niente presenza, niente conto. 😇\nSe ci sei scrivi !presenza si nel gruppo e poi richiedimi il conto.";
+            return "🤖 Non ti trovo tra i confermati e vuoi già il conto? Che entusiasmo.\nSe ci sei scrivi !presenza si nel gruppo e poi richiedimelo.";
         var fee = fees.Configured ? fees.Lines.FirstOrDefault(x => x.PersonId == participant.PersonId) : null;
         if (lodgingPriced && mine.Cost is null && fee is null)
-            return $"💸🤖 *Il tuo conto, firmato T.Robot*\nPer te non riesco a farlo: {mine.Note?.TrimEnd('.')}. 🤷\nGli organizzatori sistemano i dati e poi ci riprovo: io sono bravo coi numeri, non con quelli che non ho.\n\n{closing}";
+            return $"💸🤖 *Il tuo conto, firmato T.Robot*\nPer te non riesco a farlo: {mine.Note?.TrimEnd('.')}. 🤷\nGli organizzatori sistemano i dati e poi ci riprovo: sono un genio, non un indovino.\n\n{closing}";
 
         var balances = ledger.Balances.ToDictionary(x => x.PersonId);
         BalanceLine Balance(Guid id) => balances.GetValueOrDefault(id)!;
@@ -52,7 +52,7 @@ public sealed partial class WhatsAppService
         var total = (lodgingPriced ? mine.Total ?? 0m : 0m) + (fee?.Amount ?? 0m) + share;
         var settled = Balance(mine.PersonId).Advanced + Balance(mine.PersonId).Paid - Balance(mine.PersonId).Received;
 
-        var text = "💸🤖 *Il tuo conto, firmato T.Robot*\nHo interrogato i miei circuiti (e la calcolatrice, per sicurezza) 🧮\n\n";
+        var text = "💸🤖 *Il tuo conto, firmato T.Robot*\nSiediti. Respira. Piangi piano, che sto lavorando. 🧮\n\n";
         if (lodgingPending)
             text += $"🏠 *Alloggio: da definire* ({mine.Note?.TrimEnd('.')})\n";
         else if (mine.Cost is { } lodgingCost)

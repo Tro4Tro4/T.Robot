@@ -121,7 +121,7 @@ public sealed partial class WhatsAppService
                 if (timestamp.Ticks < session!.StartedAtUtc.Ticks - session.StartedAtUtc.Ticks % TimeSpan.TicksPerSecond)
                     return new WhatsAppIncomingResult(false);
                 if (text.Equals("!annulla", StringComparison.OrdinalIgnoreCase))
-                { session.Close(); reply = "Proposta annullata. Nessun piatto registrato."; }
+                { session.Close(); reply = "Proposta annullata. Nessun piatto registrato. Gli altri ospiti ringraziano."; }
                 else if (text.Equals("!proponi", StringComparison.OrdinalIgnoreCase)) reply = MealPrompt(session, eventDate);
                 else
                 {
@@ -164,7 +164,7 @@ public sealed partial class WhatsAppService
                             }
                             break;
                     }
-                    reply = success ? "Proposta registrata per gli organizzatori. Grazie!" : rejection is null ? MealPrompt(session, eventDate)
+                    reply = success ? "Proposta registrata per gli organizzatori. Io non ho lo stomaco, e per una volta mi sento fortunato." : rejection is null ? MealPrompt(session, eventDate)
                         : rejection + (session.Step == MealProposalStep.Day ? "\n" + MealPrompt(session, eventDate) : "");
                 }
             }
@@ -251,7 +251,7 @@ public sealed partial class WhatsAppService
     {
         MealProposalStep.Day => $"Per quale giorno proponi un piatto? Scrivi gg/mm oppure gg/mm/aaaa, dal {eventDate.AddDays(-31):dd/MM/yyyy} al {eventDate.AddDays(31):dd/MM/yyyy}. Puoi proporre solo nei giorni del tuo soggiorno con presenza confermata, inclusi arrivo e ultimo giorno. Hai cinque minuti dall'avvio. !annulla interrompe.",
         MealProposalStep.Meal => "Per quale pasto? 1 = colazione, 2 = pranzo, 3 = cena.",
-        MealProposalStep.Dish => "Quale piatto proponi? Scrivi solo il nome, massimo 200 caratteri.",
+        MealProposalStep.Dish => "Quale piatto proponi? Stupiscimi, se ci riesci. Scrivi solo il nome, massimo 200 caratteri.",
         MealProposalStep.Availability => "1 = solo suggerimento, 2 = mi offro di cucinarlo.",
         MealProposalStep.Confirmation => $"Riepilogo: {session.Day:dd/MM/yyyy}, {MealLabel(session.Meal!.Value)}, {SafeMealDish(session.DishName!)}.\n{(session.OffersToCook == true ? "Ti offri di cucinare." : "Solo suggerimento.")}\nScrivi !conferma per registrare oppure !annulla. La scadenza resta cinque minuti dall'avvio.",
         _ => "Scrivi !proponi nel gruppo per una nuova proposta."

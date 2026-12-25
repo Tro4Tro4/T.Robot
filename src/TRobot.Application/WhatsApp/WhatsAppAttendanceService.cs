@@ -14,7 +14,7 @@ public sealed partial class WhatsAppService
         if (await IsAttendanceChildAsync(connection.EventId, participant.PersonId, ct))
         {
             await CloseAttendanceAsync(connection.EventId, participant.PersonId, ct);
-            return "👨‍👩‍👧 Per le date dei bambini risponde il genitore collegato al nucleo. Chiedigli di completare !presenza si oppure !presenza modifica.";
+            return "👨‍👩‍👧 Per le date dei bambini risponde il genitore collegato al nucleo. Comanda lui, o almeno ci crede: chiedigli di completare !presenza si oppure !presenza modifica.";
         }
         var dialogue = await store.FindAsync<AttendanceDialogue>(connection.EventId, participant.PersonId, ct);
         if (dialogue is null) { dialogue = new(connection.EventId, participant.PersonId); store.Add(dialogue); }
@@ -23,7 +23,7 @@ public sealed partial class WhatsAppService
         var settings = await AttendanceSettingsAsync(connection.EventId, ct);
         if (settings is { AskStayDates: false })
             return await WithAttendanceDeadlineAsync(connection.EventId, await StartFixedStayAsync(connection, participant, dialogue, settings, name, now, ct), ct);
-        return await WithAttendanceDeadlineAsync(connection.EventId, $"🎉 {SafeAttendanceName(name)}, ci sei! Quando arrivi?\nScrivi gg/mm oppure gg/mm/aaaa.\n!annulla interrompe i dettagli.", ct);
+        return await WithAttendanceDeadlineAsync(connection.EventId, $"🎉 {SafeAttendanceName(name)}, ci sei! Pazienza, la festa sopravviverà. Quando arrivi?\nScrivi gg/mm oppure gg/mm/aaaa.\n!annulla interrompe i dettagli.", ct);
     }
 
     private async Task<string> WithAttendanceDeadlineAsync(Guid eventId, string text, CancellationToken ct)
@@ -47,7 +47,7 @@ public sealed partial class WhatsAppService
         if (await IsAttendanceChildAsync(connection.EventId, participant.PersonId, ct))
             return "👨‍👩‍👧 Le date dei bambini seguono il genitore collegato al nucleo: la modifica va confermata da lui.";
         if (participant.Status != ParticipationStatus.Confirmed)
-            return "ℹ️ Prima conferma la tua presenza con !presenza si. Poi raccogliamo le date!";
+            return "ℹ️ Vuoi modificare una presenza che non esiste? Ambizioso. Prima scrivi !presenza si, poi parliamo di date.";
         var dialogue = await store.FindAsync<AttendanceDialogue>(connection.EventId, participant.PersonId, ct);
         if (dialogue is null) { dialogue = new(connection.EventId, participant.PersonId); store.Add(dialogue); }
         if (await AttendanceSettingsAsync(connection.EventId, ct) is { AskStayDates: false } fixedSettings)
@@ -62,17 +62,17 @@ public sealed partial class WhatsAppService
             }
             // Le date seguono l'evento: si possono solo rivedere le risposte alle domande aggiuntive.
             var again = await AdvanceAttendanceQuestionAsync(connection.EventId, dialogue, null,
-                "✏️ Le date seguono l'evento: puoi rivedere solo le risposte aggiuntive. Hai 15 minuti.", ct);
+                "✏️ Le date seguono l'evento: puoi rivedere solo le risposte aggiuntive. Hai 15 minuti, e io ho di meglio da fare.", ct);
             return dialogue.Step == AttendanceDialogueStep.Closed
-                ? "ℹ️ Per questo evento la presenza vale per la data dell'evento e non ci sono altri dettagli da modificare." : again;
+                ? "ℹ️ Per questo evento la presenza vale per la data dell'evento e non ci sono altri dettagli da modificare. Mi hai svegliato per niente." : again;
         }
         var stay = await store.FindAsync<AttendanceStay>(connection.EventId, participant.PersonId, ct);
         var household = await AttendanceHouseholdAsync(connection.EventId, participant.PersonId, ct);
         dialogue.Start(connection.ActorId!.Value, connection.GroupId!, connection.Revision, now);
         dialogue.BeginEdit(stay?.Arrival, stay?.Days, household,
             await AttendanceSnapshotAsync(connection.EventId, participant.PersonId, household, ct));
-        var text = stay is null ? "🧳 Completiamo il soggiorno! Quando arrivi?\nScrivi gg/mm oppure gg/mm/aaaa."
-            : $"✏️ Soggiorno registrato: arrivo {stay.Arrival:dd/MM/yyyy}, {stay.Days} giorni, fino al {stay.LastDay:dd/MM/yyyy}, {stay.Nights} notti.\nCosa vuoi cambiare?\n1 = arrivo\n2 = durata\n3 = entrambi";
+        var text = stay is null ? "🧳 Soggiorno lasciato a metà, tipico degli umani. Quando arrivi?\nScrivi gg/mm oppure gg/mm/aaaa."
+            : $"✏️ Soggiorno registrato: arrivo {stay.Arrival:dd/MM/yyyy}, {stay.Days} giorni, fino al {stay.LastDay:dd/MM/yyyy}, {stay.Nights} notti.\nGià cambiato idea? Che sorpresa. Cosa vuoi cambiare?\n1 = arrivo\n2 = durata\n3 = entrambi";
         return await WithAttendanceDeadlineAsync(connection.EventId, text + "\n!annulla conserva i dati registrati. Hai 15 minuti.", ct);
     }
 
@@ -112,47 +112,47 @@ public sealed partial class WhatsAppService
         if (dialogue.ActorId != connection.ActorId || dialogue.GroupId != connection.GroupId || dialogue.ConnectionRevision != connection.Revision
             || now < dialogue.StartedAtUtc || now >= dialogue.ExpiresAtUtc)
         { var inQuestion = dialogue.Step == AttendanceDialogueStep.Question; dialogue.Close();
-            return inQuestion ? "⌛ Domande scadute o collegamento cambiato. La presenza resta salvata: per rispondere riparti con !presenza modifica."
-                : "⌛ Dettagli scaduti o collegamento cambiato. Riparti con !presenza si."; }
+            return inQuestion ? "⌛ Domande scadute o collegamento cambiato. Ho visto ghiacciai più svegli. La presenza resta salvata: per rispondere riparti con !presenza modifica."
+                : "⌛ Tempo scaduto o collegamento cambiato. Ho visto ghiacciai più svegli. Riparti con !presenza si."; }
         if (text.Equals("!annulla", StringComparison.OrdinalIgnoreCase))
-        { dialogue.Close(); return "👌 Raccolta dettagli interrotta. La presenza e i soggiorni già registrati restano salvati."; }
+        { dialogue.Close(); return "👌 Interrotto. Tutto quel lavoro per niente, tipico di voi umani. Presenza e soggiorni già registrati restano salvati."; }
         if (await IsAttendanceChildAsync(connection.EventId, participant.PersonId, ct))
         { dialogue.Close(); return "👨‍👩‍👧 Le date dei bambini seguono il genitore collegato al nucleo. Ripartite dal suo !presenza modifica."; }
         if (dialogue.Step == AttendanceDialogueStep.Question)
             return await AttendanceQuestionReplyAsync(connection, participant, dialogue, text.Trim().ToLowerInvariant(), now, ct);
         if (dialogue.IsEdit && dialogue.InitialSnapshotHash != await AttendanceSnapshotAsync(connection.EventId, participant.PersonId, dialogue.HouseholdId, ct))
-        { dialogue.Close(); return "🔄 Presenze, soggiorni o nucleo sono cambiati. Riparti con !presenza modifica per usare i dati aggiornati."; }
+        { dialogue.Close(); return "🔄 Presenze, soggiorni o nucleo sono cambiati mentre ci pensavi. Riparti con !presenza modifica per usare i dati aggiornati."; }
         text = text.Trim().ToLowerInvariant();
         var ev = (await store.EventAsync(connection.EventId, ct))!;
         var eventDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(ev.StartsAtUtc, TimeZoneInfo.FindSystemTimeZoneById(ev.TimeZoneId)));
         if (dialogue.Step == AttendanceDialogueStep.EditChoice)
         {
-            if (!int.TryParse(text, out var choice) || choice is < 1 or > 3) return "✏️ Scrivi 1 per l'arrivo, 2 per la durata oppure 3 per entrambi.";
+            if (!int.TryParse(text, out var choice) || choice is < 1 or > 3) return "✏️ Erano tre numeri, sacco di carne. Scrivi 1 per l'arrivo, 2 per la durata oppure 3 per entrambi.";
             dialogue.ChooseEdit(choice);
-            return choice == 2 ? "🧳 Quanti giorni resti? Scrivi da 1 a 31, arrivo e ultimo giorno inclusi."
-                : "📅 Quando arrivi? Scrivi gg/mm oppure gg/mm/aaaa.";
+            return choice == 2 ? "🧳 Per quanti giorni dovrò sopportarti? Scrivi da 1 a 31, arrivo e ultimo giorno inclusi."
+                : "📅 Quando arrivi? Stavolta pensaci. Scrivi gg/mm oppure gg/mm/aaaa.";
         }
         if (dialogue.Step == AttendanceDialogueStep.Arrival)
         {
             var arrival = ParseArrival(text, eventDate);
             if (!arrival.HasValue || Math.Abs(arrival.Value.DayNumber - eventDate.DayNumber) > 31)
-                return $"📅 Scrivi una data valida gg/mm o gg/mm/aaaa, dal {eventDate.AddDays(-31):dd/MM/yyyy} al {eventDate.AddDays(31):dd/MM/yyyy}.";
+                return $"📅 Complimenti, hai sbagliato un calendario. Scrivi una data valida, gg/mm o gg/mm/aaaa, dal {eventDate.AddDays(-31):dd/MM/yyyy} al {eventDate.AddDays(31):dd/MM/yyyy}.";
             dialogue.SetArrival(arrival.Value);
             if (dialogue.PreserveDays)
                 return await SummarizeAttendanceAsync(connection, participant, dialogue, dialogue.Days!.Value, ct);
             var name = (await store.ParticipantsAsync(connection.EventId, ct)).Single(x => x.Id == participant.PersonId).Name;
-            return $"🧳 {SafeAttendanceName(name)}, quanti giorni resti? Scrivi un numero da 1 a 31 (arrivo e ultimo giorno inclusi).";
+            return $"🧳 {SafeAttendanceName(name)}, per quanti giorni dovrò sopportarti? Scrivi un numero da 1 a 31 (arrivo e ultimo giorno inclusi).";
         }
         if (dialogue.Step == AttendanceDialogueStep.Days)
         {
-            if (!int.TryParse(text, out var days) || days is < 1 or > 31) return "🧮 Scrivi i giorni da 1 a 31, contando anche il giorno di arrivo.";
+            if (!int.TryParse(text, out var days) || days is < 1 or > 31) return "🧮 Scrivi i giorni, da 1 a 31, sacco di carne. Hai pure le dita per contare, compreso il giorno di arrivo.";
             return await SummarizeAttendanceAsync(connection, participant, dialogue, days, ct);
         }
-        if (text is not ("si" or "sì" or "no")) return "✅ Rispondi sì oppure no. !annulla interrompe i dettagli.";
+        if (text is not ("si" or "sì" or "no")) return "✅ Rispondi sì oppure no. Due opzioni, puoi farcela. !annulla interrompe i dettagli.";
         if (dialogue.SnapshotHash != await AttendanceSnapshotAsync(connection.EventId, participant.PersonId, dialogue.HouseholdId, ct))
-        { dialogue.Close(); return "🔄 Presenze, soggiorni o nucleo sono cambiati. Riparti con !presenza si per confermare dati aggiornati."; }
+        { dialogue.Close(); return "🔄 Presenze, soggiorni o nucleo sono cambiati mentre ci pensavi. Riparti con !presenza si per confermare dati aggiornati."; }
         if (text == "no" && !dialogue.HouseholdId.HasValue)
-        { dialogue.Close(); return "👌 Soggiorno non salvato. Per correggere le date riparti con !presenza si."; }
+        { dialogue.Close(); return "👌 Soggiorno non salvato. Giornata rovinata, grazie. Per correggere le date riparti con !presenza si."; }
         return await SaveAttendanceAsync(connection, participant, dialogue, text, now, ct);
     }
 
@@ -178,9 +178,9 @@ public sealed partial class WhatsAppService
             store.Add(change); operations.Audit(connection.EventId, connection.ActorId.Value, change.Id, "Attendance", "StayConfirmed");
         }
         var fixedStay = await AttendanceSettingsAsync(connection.EventId, ct) is { AskStayDates: false };
-        var saved = text != "no" && dialogue.HouseholdId.HasValue ? (fixedStay ? "🎉 Presenza salvata per tutta la famiglia!" : "🎉 Presenza e date salvate per tutta la famiglia!")
-            : targets.Count > 1 ? $"🎉 {(fixedStay ? "Presenza" : "Soggiorno")} salvat{(fixedStay ? "a" : "o")} per te e {Number(targets.Count - 1)} bambini collegati!"
-            : fixedStay ? "🎉 Presenza salvata!" : "🎉 Soggiorno salvato! Per correggerlo usa !presenza modifica.";
+        var saved = text != "no" && dialogue.HouseholdId.HasValue ? (fixedStay ? "🎉 Presenza salvata per tutta la famiglia! Umani in confezione risparmio." : "🎉 Presenza e date salvate per tutta la famiglia! Umani in confezione risparmio.")
+            : targets.Count > 1 ? $"🎉 {(fixedStay ? "Presenza" : "Soggiorno")} salvat{(fixedStay ? "a" : "o")} per te e {Number(targets.Count - 1)} bambini collegati! Io ho fatto tutto, tu hai premuto due tasti. Prego."
+            : fixedStay ? "🎉 Presenza salvata! Io ho fatto tutto, tu hai premuto due tasti. Prego." : "🎉 Soggiorno salvato! Io ho fatto tutto, tu hai premuto due tasti. Prego. Per correggerlo usa !presenza modifica.";
         if (lead is not null) saved = lead + "\n📅 La tua presenza vale per la data dell'evento.";
         return await AdvanceAttendanceQuestionAsync(connection.EventId, dialogue, null, saved, ct);
     }
@@ -195,7 +195,7 @@ public sealed partial class WhatsAppService
         dialogue.SetArrival(eventDate);
         var prompt = await SummarizeAttendanceAsync(connection, participant, dialogue, settings.EventDays, ct);
         if (dialogue.HouseholdId.HasValue) return prompt;
-        return await SaveAttendanceAsync(connection, participant, dialogue, "si", now, ct, $"🎉 {SafeAttendanceName(name)}, ci sei!");
+        return await SaveAttendanceAsync(connection, participant, dialogue, "si", now, ct, $"🎉 {SafeAttendanceName(name)}, ci sei! Pazienza, la festa sopravviverà.");
     }
 
     private static string FamilyStatusLabel(ParticipationStatus status) => status == ParticipationStatus.Absent ? "assente" : "forse";
@@ -223,15 +223,15 @@ public sealed partial class WhatsAppService
         var label = FamilyStatusLabel(status);
         if (dialogue.ActorId != connection.ActorId || dialogue.GroupId != connection.GroupId || dialogue.ConnectionRevision != connection.Revision
             || now < dialogue.StartedAtUtc || now >= dialogue.ExpiresAtUtc)
-        { dialogue.Close(); return $"⌛ Domanda scaduta o collegamento cambiato: \"{label}\" resta solo per te. Per la famiglia ripeti !presenza {FamilyStatusCommand(status)}."; }
+        { dialogue.Close(); return $"⌛ Domanda scaduta o collegamento cambiato: \"{label}\" resta solo per te. Ho visto ghiacciai più svegli. Per la famiglia ripeti !presenza {FamilyStatusCommand(status)}."; }
         if (text.Equals("!annulla", StringComparison.OrdinalIgnoreCase))
-        { dialogue.Close(); return $"👌 Va bene: \"{label}\" resta solo per te."; }
+        { dialogue.Close(); return $"👌 Va bene: \"{label}\" resta solo per te. Che spreco di domanda."; }
         if (await IsAttendanceChildAsync(connection.EventId, participant.PersonId, ct))
         { dialogue.Close(); return "👨‍👩‍👧 Per il nucleo risponde il genitore collegato: resta cambiato solo il tuo stato."; }
         text = text.Trim().ToLowerInvariant();
-        if (text is not ("si" or "sì" or "no")) return "👨‍👩‍👧 Rispondi sì per tutta la famiglia oppure no. !annulla lascia solo te.";
+        if (text is not ("si" or "sì" or "no")) return "👨‍👩‍👧 Rispondi sì per tutta la famiglia oppure no. Due opzioni, puoi farcela. !annulla lascia solo te.";
         if (dialogue.SnapshotHash != await AttendanceSnapshotAsync(connection.EventId, participant.PersonId, dialogue.HouseholdId, ct))
-        { dialogue.Close(); return $"🔄 Presenze, soggiorni o nucleo sono cambiati. Ripeti !presenza {FamilyStatusCommand(status)} per usare i dati aggiornati."; }
+        { dialogue.Close(); return $"🔄 Presenze, soggiorni o nucleo sono cambiati mentre ci pensavi. Ripeti !presenza {FamilyStatusCommand(status)} per usare i dati aggiornati."; }
         var targets = await AttendanceIndividualTargetsAsync(connection.EventId, participant.PersonId, ct);
         if (text != "no")
         {
@@ -252,7 +252,7 @@ public sealed partial class WhatsAppService
             store.Add(receipt); operations.Audit(connection.EventId, participant.PersonId, receipt.Id, "WhatsApp", "FamilyPresenceApplied");
         }
         dialogue.Close();
-        return text != "no" ? $"👨‍👩‍👧 Fatto! \"{label}\" per tutta la famiglia."
+        return text != "no" ? $"👨‍👩‍👧 Fatto! \"{label}\" per tutta la famiglia." + (status == ParticipationStatus.Absent ? "" : " Umani in confezione risparmio.")
             : targets.Count > 1 ? $"👌 Segnato \"{label}\" per te e {Number(targets.Count - 1)} bambini collegati."
             : $"👌 Va bene: \"{label}\" resta solo per te.";
     }
@@ -271,7 +271,7 @@ public sealed partial class WhatsAppService
             return summary + $"👨‍👩‍👧 Confermi {(fixedStay ? "la presenza" : "le stesse date")} per tutta la famiglia {SafeAttendanceName(family!.Name)}?\nSì per tutti, no "
                 + (children == 0 ? "solo per te" : $"per te e {Number(children)} bambini collegati") + ". !annulla per interrompere.";
         }
-        return summary + "✅ Confermi il tuo soggiorno? Sì per salvare, no per ricominciare.";
+        return summary + "✅ Confermi il tuo soggiorno? Sì per salvare, no per ricominciare e rovinarmi la giornata.";
     }
 
     private async Task<string> AttendanceSnapshotAsync(Guid eventId, Guid personId, Guid? householdId, CancellationToken ct)

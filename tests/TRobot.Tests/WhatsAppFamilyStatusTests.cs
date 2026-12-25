@@ -70,7 +70,7 @@ public sealed partial class WhatsAppIntegrationTests
         Assert.Equal(family.HouseholdId, dialogue.HouseholdId); Assert.Equal(Now.AddMinutes(15), dialogue.ExpiresAtUtc);
 
         var answer = await service.IncomingAsync(Incoming("sì", "family-yes"));
-        Assert.Equal($"👨‍👩‍👧 Fatto! \"{label}\" per tutta la famiglia.", answer.ReplyText);
+        Assert.Equal($"👨‍👩‍👧 Fatto! \"{label}\" per tutta la famiglia." + (label == "assente" ? "" : " Umani in confezione risparmio."), answer.ReplyText);
         foreach (var id in new[] { person, family.Spouse, family.Child, family.SpouseChild })
             Assert.Equal(status, await StatusOf(db, id));
         await AssertStaysPreserved(db);
@@ -122,10 +122,10 @@ public sealed partial class WhatsAppIntegrationTests
         var family = await SetFamily(p, f, person); var db = p.GetRequiredService<TRobotDbContext>();
         await service.IncomingAsync(Incoming("!presenza no", "family-status"));
         var help = await service.IncomingAsync(Incoming("30/12", "family-date"));
-        Assert.Equal("👨‍👩‍👧 Rispondi sì per tutta la famiglia oppure no. !annulla lascia solo te.", help.ReplyText);
+        Assert.Equal("👨‍👩‍👧 Rispondi sì per tutta la famiglia oppure no. Due opzioni, puoi farcela. !annulla lascia solo te.", help.ReplyText);
         Assert.Equal(AttendanceDialogueStep.FamilyStatus, (await db.Set<AttendanceDialogue>().AsNoTracking().SingleAsync()).Step);
         var cancel = await service.IncomingAsync(Incoming("!annulla", "family-cancel"));
-        Assert.Equal("👌 Va bene: \"assente\" resta solo per te.", cancel.ReplyText);
+        Assert.Equal("👌 Va bene: \"assente\" resta solo per te. Che spreco di domanda.", cancel.ReplyText);
         Assert.Equal(ParticipationStatus.Absent, await StatusOf(db, person));
         foreach (var other in new[] { family.Spouse, family.Child, family.SpouseChild })
             Assert.Equal(ParticipationStatus.Confirmed, await StatusOf(db, other));
@@ -150,7 +150,7 @@ public sealed partial class WhatsAppIntegrationTests
         if (kind == "stay") (await db.Set<AttendanceStay>().SingleAsync(x => x.Id == family.Child)).Set(new(2030, 12, 31), 2);
         await db.SaveChangesAsync();
         var answer = await service.IncomingAsync(Incoming("si", "family-yes"));
-        Assert.Equal("🔄 Presenze, soggiorni o nucleo sono cambiati. Ripeti !presenza forse per usare i dati aggiornati.", answer.ReplyText);
+        Assert.Equal("🔄 Presenze, soggiorni o nucleo sono cambiati mentre ci pensavi. Ripeti !presenza forse per usare i dati aggiornati.", answer.ReplyText);
         Assert.Equal(ParticipationStatus.Undecided, await StatusOf(db, person));
         Assert.Equal(ParticipationStatus.Confirmed, await StatusOf(db, family.Child));
         Assert.Equal(ParticipationStatus.Confirmed, await StatusOf(db, family.SpouseChild));
@@ -168,7 +168,7 @@ public sealed partial class WhatsAppIntegrationTests
         await service.IncomingAsync(Incoming("!presenza no", "family-status"));
         clock.Utc = Now.AddMinutes(15);
         var answer = await service.IncomingAsync(Incoming("si", "family-late") with { TimestampUnixSeconds = new DateTimeOffset(clock.Utc).ToUnixTimeSeconds() });
-        Assert.Equal("⌛ Domanda scaduta o collegamento cambiato: \"assente\" resta solo per te. Per la famiglia ripeti !presenza no.", answer.ReplyText);
+        Assert.Equal("⌛ Domanda scaduta o collegamento cambiato: \"assente\" resta solo per te. Ho visto ghiacciai più svegli. Per la famiglia ripeti !presenza no.", answer.ReplyText);
         Assert.Equal(ParticipationStatus.Absent, await StatusOf(db, person));
         foreach (var other in new[] { family.Spouse, family.Child, family.SpouseChild })
             Assert.Equal(ParticipationStatus.Confirmed, await StatusOf(db, other));

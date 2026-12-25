@@ -158,10 +158,10 @@ public sealed partial class WhatsAppService
         var (active, options) = await ActiveAttendanceQuestionsAsync(connection.EventId, ct);
         var current = active.FirstOrDefault(x => x.Id == dialogue.QuestionId);
         if (current is null)
-            return await AdvanceAttendanceQuestionAsync(connection.EventId, dialogue, dialogue.QuestionId, "ℹ️ Le domande sono cambiate.", ct);
+            return await AdvanceAttendanceQuestionAsync(connection.EventId, dialogue, dialogue.QuestionId, "ℹ️ Le domande sono cambiate. Non guardare me, io eseguo soltanto.", ct);
         var choices = options.Where(x => x.QuestionId == current.Id).OrderBy(x => x.Position).ToArray();
         if (!int.TryParse(text, out var number) || number < 1 || number > choices.Length)
-            return $"❓ Rispondi con un numero da 1 a {choices.Length}.\n" + QuestionPrompt(current, options);
+            return $"❓ Rispondi con un numero da 1 a {choices.Length}. Un numero, sacco di carne.\n" + QuestionPrompt(current, options);
         var chosen = choices[number - 1];
         var existing = await store.ListAsync<AttendanceAnswer>(connection.EventId, ct);
         foreach (var person in await AttendanceIndividualTargetsAsync(connection.EventId, participant.PersonId, ct))
@@ -176,6 +176,6 @@ public sealed partial class WhatsAppService
             else if (!answer.Change(chosen.Id, participant.PersonId, now)) continue;
             operations.Audit(connection.EventId, connection.ActorId!.Value, answer.Id, "Attendance", "QuestionAnswered");
         }
-        return await AdvanceAttendanceQuestionAsync(connection.EventId, dialogue, current.Id, "🎉 Risposta salvata!", ct);
+        return await AdvanceAttendanceQuestionAsync(connection.EventId, dialogue, current.Id, "🎉 Risposta salvata! Discutibile, ma salvata.", ct);
     }
 }

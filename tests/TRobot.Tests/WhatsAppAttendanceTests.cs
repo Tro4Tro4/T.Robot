@@ -161,7 +161,7 @@ public sealed partial class WhatsAppIntegrationTests
         Assert.False((await service.IncomingAsync(Incoming("!annulla", "outside-cancel"))).Handled);
         await AskStay(service); clock.Utc = Now.AddMinutes(15);
         var result = await service.IncomingAsync(Incoming("si", "late") with { TimestampUnixSeconds = new DateTimeOffset(clock.Utc).ToUnixTimeSeconds() });
-        Assert.Contains("scaduti", result.ReplyText); Assert.Empty(await p.GetRequiredService<TRobotDbContext>().Set<AttendanceStay>().ToListAsync());
+        Assert.Contains("Tempo scaduto", result.ReplyText); Assert.Empty(await p.GetRequiredService<TRobotDbContext>().Set<AttendanceStay>().ToListAsync());
     }
 
     [Fact]

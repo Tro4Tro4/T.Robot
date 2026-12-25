@@ -9,14 +9,14 @@ public sealed record AttendanceCollectionInfo(string TimeZoneId, DateTime? Deadl
 
 public sealed partial class WhatsAppService
 {
-    private const string AttendanceReminderBody = "📣 Piccolo appello per chi deve ancora rispondere o completare le date!\n\n"
-        + "Se ci sei, scrivi !presenza si e segui le domande su arrivo e giorni.\n"
-        + "Se sei già confermato e vuoi sistemare le date, scrivi !presenza modifica.\n\n"
-        + "🧳 Anche le valigie vogliono sapere quando partire. Grazie!";
+    private const string AttendanceReminderBody = "📣 Attenzione, sacchi di carne! C'è chi non ha ancora risposto o completato le date. Non faccio nomi solo perché me l'hanno vietato.\n\n"
+        + "Se ci sei: !presenza si, poi rispondi alle domande su arrivo e giorni.\n"
+        + "Se devi sistemare le date: !presenza modifica\n\n"
+        + "🤖 Sono due parole. Ce la fanno perfino gli umani. Dicono.";
 
-    private const string AttendanceFixedReminderBody = "📣 Piccolo appello per chi deve ancora rispondere!\n\n"
+    private const string AttendanceFixedReminderBody = "📣 Attenzione, sacchi di carne! C'è chi non ha ancora risposto. Non faccio nomi solo perché me l'hanno vietato.\n\n"
         + "Se ci sei, scrivi !presenza si: la presenza vale per la data dell'evento. Se ci sono domande aggiuntive, rispondi con il numero.\n"
-        + "Per rivedere le risposte scrivi !presenza modifica.\n\nGrazie!";
+        + "Per rivedere le risposte scrivi !presenza modifica.\n\n🤖 Sono due parole. Ce la fanno perfino gli umani. Dicono.";
 
     public Task SetAttendanceDeadlineAsync(Guid actorId, Guid eventId, DateTime? deadlineLocal, int revision,
         bool confirmed, CancellationToken ct = default) => operations.ChangeAsync(actorId, eventId, async token =>

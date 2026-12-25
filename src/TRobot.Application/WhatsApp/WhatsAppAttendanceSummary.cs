@@ -34,7 +34,7 @@ public sealed partial class WhatsAppService
                 + $"{Number(x.Members.Length)} confermati · {Number(x.Members.Count(m => m.Kind == HouseholdMemberKind.Adult))} adulti · {Number(x.Members.Count(m => m.Kind == HouseholdMemberKind.Child))} bambini")
             .ToArray();
         var pages = Math.Max(1, (blocks.Length + 4) / 5);
-        if (page > pages) return $"ℹ️ Pagina inesistente.\nDisponibili {Number(pages)} pagine. Riparti da:\n{summaryCommand} 1";
+        if (page > pages) return $"ℹ️ Pagina inesistente. Come la tua mira.\nDisponibili {Number(pages)} pagine. Riparti da:\n{summaryCommand} 1";
         var dateHeading = day.HasValue ? " · " + day.Value.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) : "";
         // Quote di partecipazione: solo totali aggregati, mai importi individuali. Nel riepilogo giornaliero non c'entrano.
         var fees = day.HasValue ? null : await ParticipationFeeService.ComputeAsync(store, eventId, ct);
@@ -47,7 +47,7 @@ public sealed partial class WhatsAppService
             + (extras.Length == 0 ? "" : extras + "\n\n")
             + (blocks.Length == 0 ? "Nessun nucleo con presenze confermate per ora." : string.Join("\n\n", blocks.Skip((page - 1) * 5).Take(5)))
             + (page < pages ? $"\n\n➡️ Pagina successiva:\n{summaryCommand} {Number(page + 1)}" : "")
-            + "\n\nIo conto le presenze, voi contate le calorie. 🔥🍖";
+            + (confirmed.Count == 0 ? "\n\n🤖 Zero umani. Una festa di soli robot: perfetta." : "\n\n🔥 Tutti questi umani e nemmeno uno alla mia altezza.");
         // Totali delle domande aggiuntive solo in prima pagina, e solo se il messaggio resta nel limite di WhatsApp.
         var reply = Compose("");
         if (page == 1)

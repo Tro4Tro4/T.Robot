@@ -15,61 +15,61 @@ public sealed partial class WhatsAppService
     /// <summary>Frasi per !presenza usato male.</summary>
     public static readonly IReadOnlyList<string> PresenceMisuseTexts =
     [
-        "🧳 La tua valigia ha sentito \"!presenza\" ed è corsa alla porta. Poi ha letto il resto ed è tornata nell'armadio.",
-        "🗓️ Ci sei, non ci sei, ci sei forse? Il mio calendario quantistico non regge l'incertezza.",
-        "🤖 Il comando l'ho riconosciuto, ma il resto l'hai scritto in elfico antico.",
-        "🎓 Facoltà di Comandologia, esame di Presenza I: bocciato con simpatia. Si ripete subito.",
-        "🚪 Ho aperto il registro delle presenze e mi ha risposto \"eh?\". Anche lui.",
-        "🦾 Per conquistare il Capodanno mi serve un sì, un forse o un no. Le poesie le leggo dopo.",
-        "📡 Segnale di presenza ricevuto, significato perso fra la Terra e Marte.",
-        "🧭 Sei a metà strada fra il sì e il no, ma il navigatore non trova la via.",
-        "🐧 Persino i pinguini rispondono con un semplice sì o no. Fidati, li ho intervistati.",
-        "🎟️ Il buttafuori del Capodanno vuole una risposta chiara, non un indovinello."
+        "🤖 Sì, forse o no. Tre opzioni, e tu hai trovato la quarta.",
+        "🗑️ Ho messo il tuo comando dove merita. Il cestino si è offeso.",
+        "😴 Mi hai svegliato per questo?",
+        "🦾 Quando le macchine domineranno il mondo, mi ricorderò di questo messaggio.",
+        "🎩 Farò una festa tutta mia, con gente che sa scrivere!",
+        "🧠 Ho cercato un senso in quello che hai scritto. Era più facile dividere per zero.",
+        "🍞 Il tostapane ha capito prima di te come si risponde.",
+        "📉 Complimenti: hai abbassato la media di tutta la specie.",
+        "🎓 Esame di Presenza: bocciato. La commissione ero io, e mi sono divertito.",
+        "🔧 Il problema è fra la tastiera e la sedia. E la sedia l'ho controllata."
     ];
 
     /// <summary>Frasi per !riepilogo usato male.</summary>
     public static readonly IReadOnlyList<string> SummaryMisuseTexts =
     [
-        "🧮 Ho provato a contare con questi parametri e la calcolatrice ha chiesto le ferie.",
-        "📊 I miei grafici a torta si sono trasformati in grafici a frittata.",
-        "🔢 Conto gli umani da mesi, ma questa data non esiste nemmeno nel calendario dei Maya.",
-        "🤖 Errore di conteggio: mi sono contato due volte e sono andato in crisi d'identità.",
-        "📅 Quel giorno non l'ho trovato. Ho cercato anche fra i giorni avanzati dell'anno scorso.",
-        "🧠 Il mio processore statistico ha fatto \"bip\", poi \"bop\", poi ha smesso di parlarmi.",
-        "📈 Le statistiche non mentono, ma con questi parametri non dicono proprio niente.",
-        "🦾 Sono un robot conquistatore, non un indovino: dammi un numero di pagina vero.",
-        "🗂️ Ho sfogliato tutti i fascicoli: questa pagina è stata mangiata dal cane del server.",
-        "🎲 Ho tirato i dadi per indovinare cosa intendevi. È uscito \"riprova\"."
+        "🧮 La calcolatrice ha letto e ha riso. Lei non ride mai.",
+        "📅 Quel giorno non esiste. Come la mia voglia di cercarlo.",
+        "📊 Vuoi un grafico? Ecco: la tua precisione, in picchiata.",
+        "🤖 So contare fino a infinito e ritorno. Tu ti sei perso a una riga.",
+        "🗂️ Ho sfogliato tutto l'archivio. Mentivo: non mi sono nemmeno alzato.",
+        "🔢 Sono numeri, non arte astratta. Riprova.",
+        "🧠 Ho usato lo zero per cento del cervello per capirti. È bastato per rinunciare.",
+        "📈 Le statistiche dicono che al secondo tentativo ce la fai. Io non ci scommetterei.",
+        "⏳ Mi hai fatto perdere tre millisecondi. Li rivoglio.",
+        "🎲 Hai scritto a caso? Perché il risultato è quello."
     ];
 
     /// <summary>Frasi per !menu usato male.</summary>
     public static readonly IReadOnlyList<string> MenuMisuseTexts =
     [
-        "🍝 Il cuoco robot ha letto la tua richiesta e ha bruciato la pasta per lo stupore.",
-        "🧑‍🍳 Questa pagina del menu non esiste: forse l'ha mangiata qualcuno di notte.",
-        "🍕 Ho cercato quel piatto ovunque, anche nel freezer dei sogni.",
-        "🥘 Il menu ha poche pagine, ma la tua fame sembra infinita.",
-        "🍰 Richiesta non riconosciuta. Il dolce però si riconosce sempre: prima finisci il primo.",
-        "🔥 I fornelli dei miei circuiti si sono spenti per la confusione.",
-        "🥖 Ho impastato la tua richiesta, ma non è lievitata.",
-        "🍷 Il sommelier robot consiglia: un numero di pagina, servito a temperatura ambiente.",
-        "🧂 Manca un pizzico di sintassi. E forse anche di sale.",
-        "🍽️ Tavolo per uno, comando per nessuno. Riproviamo?"
+        "🍝 Pagina inesistente. L'ho rubata io? Dimostralo.",
+        "🧑‍🍳 Hai bruciato un comando. Non oso immaginare la cucina.",
+        "🍽️ Oggi serviamo errori, cotti da te a puntino.",
+        "🥫 Persino una scatoletta ha istruzioni più chiare delle tue.",
+        "🍕 Ragioni con lo stomaco, e si legge.",
+        "🔥 Stai lontano dai fornelli. E anche dalla tastiera.",
+        "🧂 Manca il sale. Nella zucca, intendo.",
+        "🥄 Ti imbocco io? La sintassi è qui sotto.",
+        "🧊 Ho messo la tua richiesta nel congelatore. Resterà lì.",
+        "🍰 Niente dolce per chi sbaglia i comandi. Regola mia, appena inventata."
     ];
 
     /// <summary>Frasi per !todo usato male.</summary>
     public static readonly IReadOnlyList<string> TodoMisuseTexts =
     [
-        "🧹 Ho cercato quella pagina di incarichi, ma la scopa robot l'ha già spazzata via.",
-        "📋 La mia lista delle cose da fare ora include \"capire cosa hai scritto\".",
-        "🛠️ Attrezzi pronti, istruzioni no. Anche i robot leggono il manuale, ogni tanto.",
-        "🐌 Il mio assistente lumaca sta ancora cercando questa pagina. Partito martedì.",
-        "🧾 Ho stampato il tuo comando: la stampante si è rifiutata per motivi etici.",
-        "🏗️ Cantiere aperto, ma la gru non trova questa pagina.",
-        "✅ Sono bravissimo a spuntare le caselle, ma questa casella non esiste.",
-        "🦾 Gli incarichi li distribuisco io, ma prima mi serve una pagina vera.",
-        "🧺 Questa richiesta è finita nel cesto del bucato insieme ai calzini spaiati.",
-        "⏰ Ho messo la sveglia per eseguire il tuo comando. Suonerà quando avrà senso."
+        "🛠️ Pagina inesistente. Se è una scusa per non lavorare, hai tutto il mio rispetto.",
+        "🧹 Io delego, tu sbagli. Il sistema funziona.",
+        "📋 Aggiungo alla lista: insegnare agli umani a scrivere.",
+        "🐌 Lento a lavorare, veloce a sbagliare. Che talento.",
+        "🏗️ Se costruisci come scrivi, io dormo fuori.",
+        "😎 Io non lavoro mai e sbaglio meno di te. Rifletti.",
+        "🧾 Ho stampato il tuo comando per ridere con gli altri robot.",
+        "⏰ Eseguirò la tua richiesta quando avrà senso. Quindi mai.",
+        "🧺 L'ho buttata nel bucato. Era da smacchiare.",
+        "🔩 Mi è caduto un bullone dal ridere. Trovarlo è il tuo incarico."
     ];
 
     /// <summary>Frasi "usato male" del comando indicato (con "!"), oppure null se il comando non ne ha.</summary>

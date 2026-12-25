@@ -7,7 +7,7 @@ public sealed partial class WhatsAppService
 {
     public const string PresenceHelp = "🤖 *T.Robot · Ci sei a Capodanno?*\n\n"
         + "🎉 *Ci sono!*\n!presenza si\n"
-        + "Ti faccio una domanda alla volta, tu rispondi qui nel gruppo:\n\n"
+        + "Ti faccio una domanda alla volta, così non ti confondi. Rispondi qui nel gruppo:\n\n"
         + "📅 *Quando arrivi?*\nScrivi la data, per esempio 30/12 oppure 30/12/2026.\n\n"
         + "🧳 *Quanti giorni resti?*\nScrivi solo il numero, da 1 a 31. Contiamo anche il giorno di arrivo!\n"
         + "Esempio: arrivo 30/12 e 4 giorni = fino al 02/01, per 3 notti.\n\n"
@@ -20,10 +20,10 @@ public sealed partial class WhatsAppService
         + "Forse e no cambiano subito la tua presenza. Se sei un adulto con altri partecipanti nel nucleo, ti chiedo se vale per tutti:\n"
         + "• sì = tutta la famiglia;\n• no = tu e i bambini collegati a te;\n• !annulla = solo tu.\n\n"
         + "✏️ *Vuoi correggere le date?*\n!presenza modifica (serve la presenza confermata)\nSe le date sono già registrate scegli 1 per l'arrivo, 2 per la durata, 3 per entrambi; altrimenti ti chiedo l'arrivo. Hai 15 minuti per completare le risposte.\n\n"
-        + "Tu prepara la valigia: al conto dei giorni ci penso io. 😎";
+        + "Hai le istruzioni. Se sbagli adesso, è talento. 😎";
 
-    private const string HelpTitle = "🤖 *T.Robot · Aiuto*\nScrivi !aiuto seguito dalla voce:\n\n";
-    private const string HelpNotFound = "🤖 Voce non trovata o non attiva.\n\n";
+    private const string HelpTitle = "🤖 *T.Robot · Aiuto*\nLo sapevo che senza di me eravate perduti. Scrivi !aiuto seguito dalla voce:\n\n";
+    private const string HelpNotFound = "🤖 Voce non trovata o non attiva. Hai sbagliato perfino a chiedere aiuto: notevole.\n\n";
     private const string SummaryHelp = "📊 *Riepilogo presenze*\n!riepilogo [pagina]\nMostra quanti hanno confermato, adulti e bambini, indecisi, assenti e senza risposta, con i conteggi per nucleo.\n\n"
         + "!riepilogo gg/mm[/aaaa] [pagina]\nStesso riepilogo per un giorno preciso, per esempio !riepilogo 31/12. Conta i confermati il cui soggiorno comprende quel giorno. Indecisi, assenti e senza risposta restano complessivi.";
     private const string MealsHelpProposalsOpen = "🍝 *Pasti*\n\n*Proporre un piatto*\n!proponi\nTi scrivo in privato: scegli giorno, pasto e piatto e dici se ti offri di cucinarlo. "

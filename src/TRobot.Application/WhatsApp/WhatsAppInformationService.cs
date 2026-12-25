@@ -7,7 +7,7 @@ namespace TRobot.Application.WhatsApp;
 
 public sealed partial class WhatsAppService
 {
-    private const string UnapprovedList = "⏳ *Elenco in attesa*\nGli organizzatori devono approvare i contenuti aggiornati dal sito. Riprova dopo l'approvazione.";
+    private const string UnapprovedList = "⏳ *Elenco in attesa*\nGli organizzatori devono approvare i contenuti aggiornati dal sito. Riprova dopo l'approvazione: gli umani sono lenti, io aspetto.";
 
     public async Task<WhatsAppListPreview> PreviewListAsync(Guid actorId, Guid eventId, WhatsAppListKind kind, CancellationToken ct = default)
     {
@@ -84,7 +84,7 @@ public sealed partial class WhatsAppService
         var kind = command == "!menu" ? WhatsAppListKind.Menu : WhatsAppListKind.Todo;
         var pages = await ListPagesAsync(connection.EventId, kind, ct);
         if (!await IsApprovedAsync(connection, kind, ListFingerprint(connection, kind, pages), ct)) return UnapprovedList;
-        return page <= pages.Count ? pages[page - 1] : $"ℹ️ Pagina inesistente.\nDisponibili {pages.Count} pagine. Riparti da:\n{command} 1";
+        return page <= pages.Count ? pages[page - 1] : $"ℹ️ Pagina inesistente. Come la tua mira.\nDisponibili {pages.Count} pagine. Riparti da:\n{command} 1";
     }
 
     private string ListFingerprint(WhatsAppConnection connection, WhatsAppListKind kind, IReadOnlyList<string> pages) =>

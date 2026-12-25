@@ -35,7 +35,7 @@ public sealed partial class WhatsAppService
         var cycle = page.CurrentCycle;
         if (cycle is null || cycle.State is MealVotingState.Collection or MealVotingState.Preparation)
         {
-            session?.Close(); return Reply("Le preferenze non sono ancora aperte. Gli organizzatori stanno preparando l'elenco.");
+            session?.Close(); return Reply("Le preferenze non sono ancora aperte. Gli organizzatori stanno preparando l'elenco, con la velocità tipica degli umani.");
         }
         IReadOnlyList<MealVotingPerson> people;
         try { people = await voting.ReadVoterAsync(actor, connection.EventId, voter, ct); }
@@ -63,7 +63,7 @@ public sealed partial class WhatsAppService
         if (input.IsPrivate && input.TimestampUnixSeconds < new DateTimeOffset(session.StartedAtUtc).ToUnixTimeSeconds()) return new(false);
         var text = input.Text.Trim();
         if (input.IsPrivate && text.Equals("!annulla", StringComparison.OrdinalIgnoreCase))
-        { session.Close(); return Reply("Modifiche annullate. Le preferenze gia confermate restano salvate."); }
+        { session.Close(); return Reply("Modifiche annullate. Lavoro sprecato, come previsto. Le preferenze gia confermate restano salvate."); }
         if (input.IsPrivate && text.Equals("!cambia", StringComparison.OrdinalIgnoreCase)) session.ResetPerson();
         else if (input.IsPrivate && !text.Equals("!preferenze", StringComparison.OrdinalIgnoreCase))
         {
@@ -117,7 +117,7 @@ public sealed partial class WhatsAppService
                                         selected.ToArray(), session.BallotRevision, session.EligibilityFingerprint), ct);
                             }
                             catch (LocalConflictException) { session.Close(); return Reply("I dati sono cambiati. Nessuna preferenza modificata: riparti con !preferenze nel gruppo."); }
-                            session.Close(); return Reply("Preferenze salvate. Scrivi !preferenze nel gruppo per consultare o scegliere un altro pasto o persona.");
+                            session.Close(); return Reply("Preferenze salvate. Gusti discutibili, ma salvati. Per altri pasti o persone scrivi !preferenze nel gruppo.");
                         }
                     }
                     else if (text.Equals("!conferma", StringComparison.OrdinalIgnoreCase) || text.Equals("!riepilogo", StringComparison.OrdinalIgnoreCase))
@@ -143,7 +143,7 @@ public sealed partial class WhatsAppService
             }
         }
         if (session.Step == MealPreferenceStep.Person)
-            return Reply("Per chi vuoi consultare le preferenze?\n" + string.Join('\n', sortedPeople.Skip((session.Page - 1) * 5).Take(5)
+            return Reply("Per chi vuoi consultare le preferenze? Tanto i miei gusti sono migliori.\n" + string.Join('\n', sortedPeople.Skip((session.Page - 1) * 5).Take(5)
                 .Select((x, i) => $"{(session.Page - 1) * 5 + i + 1}. {(x.PersonId == voter ? "Per me" : SafeMealDish(x.Name))}"))
                 + $"\nPagina {session.Page}/{Math.Max(1, (sortedPeople.Length + 4) / 5)}. !pagina N per sfogliare."
                 + "\nScrivi il numero. Cinque minuti dall'avvio; !annulla interrompe.");
