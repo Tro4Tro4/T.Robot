@@ -22,8 +22,10 @@ class WatchdogTests(unittest.TestCase):
     def setUp(self):
         self.stack = contextlib.ExitStack()
         self.addCleanup(self.stack.close)
-        directory = self.stack.enter_context(tempfile.TemporaryDirectory())
-        self.stack.enter_context(patch.object(dog, 'STATE', pathlib.Path(directory) / 'state.json'))
+        # In memory: thousands of quick file replacements hit transient antivirus locks on Windows.
+        self.saved = '{}'
+        self.stack.enter_context(patch.object(dog, 'load', side_effect=lambda: json.loads(self.saved)))
+        self.stack.enter_context(patch.object(dog, 'store', side_effect=lambda value: setattr(self, 'saved', json.dumps(value))))
         self.stack.enter_context(patch.object(dog.resume, 'token', return_value=SECRET))
         self.rows = self.stack.enter_context(patch.object(dog.resume, 'binding', return_value=ROWS))
         self.registered = self.stack.enter_context(patch.object(dog.resume, 'registered', return_value=True))
@@ -206,9 +208,15 @@ class WatchdogTests(unittest.TestCase):
         self.assertEqual(1, dog.load()['attempts'])
         self.assertNotIn(SECRET, self.output.getvalue())
 
-    def test_corrupt_state_is_ignored(self):
-        dog.STATE.write_text('{broken')
-        self.assertEqual({}, dog.load())
+
+class StateFileTests(unittest.TestCase):
+    def test_state_survives_between_runs_and_a_damaged_file_is_ignored(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(dog, 'STATE', pathlib.Path(directory) / 'state.json'):
+            self.assertEqual({}, dog.load())
+            dog.store({'attempts': 2})
+            self.assertEqual({'attempts': 2}, dog.load())
+            dog.STATE.write_text('{broken')
+            self.assertEqual({}, dog.load())
 
 
 class UnitTests(unittest.TestCase):
@@ -219,6 +227,23 @@ class UnitTests(unittest.TestCase):
         self.assertIn('RuntimeDirectoryPreserve=yes', service)
         self.assertNotIn('\nLockPersonality', service)
         self.assertIn('OnUnitInactiveSec=2min', timer)
+
+    def test_keepalive_is_local_read_only_and_runs_every_11_to_18_minutes(self):
+        service = (ROOT / 'trobot-keepalive.service').read_text()
+        timer = (ROOT / 'trobot-keepalive.timer').read_text()
+        command = next(line for line in service.splitlines() if line.startswith('ExecStart='))
+        self.assertTrue(command.endswith(' https://localhost:5443/Access/Login'))
+        self.assertNotIn('--data', command)
+        self.assertNotIn('--insecure', command)
+        self.assertNotIn('User=root', service)
+        self.assertIn('OnUnitInactiveSec=11min', timer)
+        self.assertIn('RandomizedDelaySec=7min', timer)
+        self.assertNotIn('FixedRandomDelay', timer)
+
+    def test_website_memory_protection_matches_its_slice(self):
+        google = ROOT.parent / 'google'
+        self.assertIn('[Service]\nMemoryLow=220M', (google / 'trobot-memory.conf').read_text())
+        self.assertIn('[Slice]\nMemoryLow=220M', (google / 'system-slice-memory.conf').read_text())
 
     def test_recovery_unit_outlives_its_internal_waits(self):
         unit = (ROOT / 'trobot-whatsapp-resume.service').read_text()

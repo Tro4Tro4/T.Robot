@@ -94,11 +94,11 @@ export function createCallback(callbackUrl, token, fetcher = fetch, tlsOptions) 
     // Parse the explicit CA at startup; TLS still checks chain, validity and the localhost identity per request.
     createSecureContext({ ca: tlsOptions.ca, minVersion: 'TLSv1.2' });
     const ca = Buffer.from(tlsOptions.ca);
-    return payload => new Promise((resolve, reject) => {
+    return (payload, timeout = 45000) => new Promise((resolve, reject) => {
       const fail = error => reject(callbackError(networkReason(error)));
       const request = httpsRequest({ hostname: '127.0.0.1', servername: 'localhost', port: 5443,
         path: '/internal/whatsapp/incoming', method: 'POST', ca, rejectUnauthorized: true,
-        minVersion: 'TLSv1.2', agent: false, signal: AbortSignal.timeout(10000),
+        minVersion: 'TLSv1.2', agent: false, signal: AbortSignal.timeout(timeout),
         headers: { Host: 'localhost:5443', Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
       }, response => {
         // https.request never follows redirects. Every non-success response is rejected.
@@ -125,12 +125,12 @@ export function createCallback(callbackUrl, token, fetcher = fetch, tlsOptions) 
   const url = new URL(callbackUrl);
   if (callbackUrl !== 'http://127.0.0.1:5238/internal/whatsapp/incoming')
     throw new Error('invalid_callback_configuration');
-  return async payload => {
+  return async (payload, timeout = 45000) => {
     let response;
     try {
       response = await fetcher(url, { method: 'POST', redirect: 'error',
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload), signal: AbortSignal.timeout(10000) });
+        body: JSON.stringify(payload), signal: AbortSignal.timeout(timeout) });
     } catch (error) { throw callbackError(networkReason(error)); }
     if (!response.ok) throw callbackError('http_' + response.status);
     let length = 0; const chunks = [];

@@ -61,7 +61,7 @@ export class WhatsAppGateway {
     this.diagnostics = { notifyBatches: 0, received: 0, contextRejected: 0, envelopeRejected: 0,
       commandRejected: 0, senderRejected: 0, duplicateOrBusy: 0, rateRejected: 0, queued: 0,
       callbackAttempts: 0, callbackHandled: 0, callbackIgnored: 0, callbackDuplicate: 0,
-      callbackFailed: 0, reactionSent: 0, reactionFailed: 0 };
+      callbackRetried: 0, callbackFailed: 0, reactionSent: 0, reactionFailed: 0 };
   }
   health() { return { status: this.status, qrDataUrl: this.qrDataUrl,
     activeGroupIds: [...this.activeGroupIds], unavailableGroupIds: [...this.unavailableGroupIds],
@@ -219,6 +219,31 @@ export class WhatsAppGateway {
     while (this.seen.size >= 2000) this.seen.delete(this.seen.keys().next().value);
     while (this.rates.size >= 1000) this.rates.delete(this.rates.keys().next().value);
   }
+  expired(payload) { return this.now() > payload.timestampUnixSeconds * 1000 + 120000; }
+  // An idle website on the small VM can need far more than ten seconds to load its memory back
+  // from disk. One retry is safe: Application stores a unique receipt per message in the same
+  // transaction, so a request that was already saved is answered as duplicate.
+  async callApplication(payload, isCurrent) {
+    // Waited too long behind a slow request: Application would refuse it without a reason.
+    if (this.expired(payload)) throw Object.assign(new Error('callback_unavailable'), { reason: 'messaggio_scaduto' });
+    for (let attempt = 1; ; attempt++) {
+      try { return validateCallback(await this.callback(payload, attempt === 1 ? 45000 : 30000)); }
+      catch (error) {
+        const reason = typeof error?.reason === 'string' && /^(?:http_\d{3}|tempo_scaduto|rete)$/.test(error.reason) ? error.reason : 'errore';
+        const transient = /^(?:http_5\d{2}|tempo_scaduto|rete)$/.test(reason);
+        // Application refuses messages older than two minutes.
+        const recent = () => this.now() < payload.timestampUnixSeconds * 1000 + 115000;
+        if (attempt === 1 && transient && isCurrent() && recent()) {
+          // A refused connection usually means that the website is restarting.
+          if (reason !== 'tempo_scaduto') await new Promise(resolve => this.timers.setTimeout(resolve, 10000));
+          if (isCurrent() && recent()) {
+            this.count('callbackRetried'); this.note('sito_nuovo_tentativo', reason, payload.isPrivate); continue;
+          }
+        }
+        throw Object.assign(new Error('callback_unavailable'), { reason });
+      }
+    }
+  }
   incoming(epoch, batch) {
     if (epoch !== this.epoch || batch?.type !== 'notify') return;
     if (this.status !== 'connected' || this.activeGroupIds.size === 0) {
@@ -278,18 +303,16 @@ export class WhatsAppGateway {
       const routingEpoch = this.routingEpoch; const socket = this.socket;
       const payload = { groupId, senderIds, messageId: key.id, text, timestampUnixSeconds: timestamp, isPrivate };
       this.callbackTail = this.callbackTail.then(async () => {
-        if (epoch !== this.epoch || routingEpoch !== this.routingEpoch || socket !== this.socket
-          || (!isPrivate && !this.activeGroupIds.has(groupId))) {
+        const isCurrent = () => epoch === this.epoch && routingEpoch === this.routingEpoch && socket === this.socket
+          && (isPrivate || this.activeGroupIds.has(groupId));
+        if (!isCurrent()) {
           if (isCommand) this.note('comando_scartato', 'connessione_cambiata', isPrivate); return;
         }
         this.count('callbackAttempts');
         let result;
-        try { result = validateCallback(await this.callback(payload)); }
+        try { result = await this.callApplication(payload, isCurrent); }
         catch (error) {
-          this.count('callbackFailed');
-          const reason = error?.reason;
-          this.note('sito_non_ha_elaborato', typeof reason === 'string' && /^(?:http_\d{3}|tempo_scaduto|rete)$/.test(reason) ? reason : 'errore', isPrivate);
-          return;
+          this.count('callbackFailed'); this.note('sito_non_ha_elaborato', error.reason, isPrivate); return;
         }
         // Private text can only go back to the verified author of this message.
         // Application owns persisted dialog authorization and its five-minute expiry.
@@ -297,7 +320,9 @@ export class WhatsAppGateway {
           || (result.replyPrivately && !isPrivate && !/^!(?:proponi|preferenze|costo)$/i.test(text.trim()))) {
           this.count('callbackFailed'); this.note('sito_non_ha_elaborato', 'risposta_non_ammessa', isPrivate); return;
         }
-        if (isCommand) this.note(result.handled ? 'comando_elaborato' : 'comando_ignorato_dal_sito', null, isPrivate);
+        // Also for plain answers such as a date: an expired message must never disappear silently.
+        if (!result.handled && this.expired(payload)) this.note('sito_non_ha_elaborato', 'messaggio_scaduto', isPrivate);
+        else if (isCommand) this.note(result.duplicate ? 'comando_gia_elaborato' : result.handled ? 'comando_elaborato' : 'comando_ignorato_dal_sito', null, isPrivate);
         this.count(result?.handled ? 'callbackHandled' : 'callbackIgnored');
         if (result?.duplicate) this.count('callbackDuplicate');
         if (result.handled && !result.duplicate && result.replyText !== null) {

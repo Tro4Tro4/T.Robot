@@ -1,0 +1,13 @@
+[Unit]
+Description=Request the T.Robot website at a random interval between 11 and 18 minutes
+
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=11min
+# Chosen again at every run: 11 minutes plus 0-7.
+RandomizedDelaySec=7min
+AccuracySec=1s
+Unit=trobot-keepalive.service
+
+[Install]
+WantedBy=timers.target

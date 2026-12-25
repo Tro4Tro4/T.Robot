@@ -541,4 +541,5 @@ L'utente richiede rilascio completo, commit e push. Suite completa finale 651/65
 - Default scelto: controllo esterno con timer systemd invece di un worker nel Web, perche' deve poter riavviare il servizio e funzionare anche a sito fermo. Agisce solo su connessioni gia' autorizzate nel DB e su una sessione registrata.
 - Default scelto: gli aggiornamenti di sicurezza restano automatici, ma `needrestart` esclude T.Robot; il riavvio del sito, se serve, avviene nel backup notturno.
 - Default scelto: log a vocabolario fisso senza testo, numeri, ID o dettagli delle eccezioni. Nessuna riattivazione dei log di Baileys o libsignal.
+- 25 dicembre: causa dei comandi persi individuata nel sito inattivo che supera i 10 secondi. Default scelto: attesa di 45 secondi e un solo nuovo tentativo dal gateway, sicuro grazie alla ricevuta univoca. Su richiesta dell'utente, sulla VM sono attive la memoria protetta per il sito e una richiesta locale a intervalli casuali fra 11 e 18 minuti.
 - Rinviati: notifica esterna, recupero dei messaggi arretrati, tolleranza agli errori di battitura. Nessun rilascio senza richiesta esplicita. Dettagli in `docs/MILESTONE_42.md`.

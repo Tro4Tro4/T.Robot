@@ -328,6 +328,78 @@ test('Log explains every lost command with fixed words and never contains chat, 
   for (const line of all) for (const value of ['secret', 'private', '111', '222', '12345', 'presen', 'conversazione']) assert.ok(!line.includes(value));
 });
 
+const failing = reason => { throw Object.assign(new Error('private'), { reason }); };
+test('A slow website gets one longer second chance and the command is answered once', async t => {
+  const lines = []; const calls = [];
+  const h = await harness(t, { log: line => lines.push(line), callback: async (payload, timeout) => {
+    calls.push([payload.messageId, timeout]);
+    return calls.length === 1 ? failing('tempo_scaduto') : { handled: true, duplicate: false, reaction: null,
+      replyText: 'Risposta sintetica', replyOperationId: '11111111-1111-4111-8111-111111111111' };
+  } }); await h.ready(); lines.length = 0;
+  h.sockets[0].handlers.messages({ type: 'notify', messages: [incoming('slow')] }); await h.gateway.idle();
+  assert.deepEqual(calls, [['slow', 45000], ['slow', 30000]]);
+  assert.deepEqual(h.sockets[0].sent, [[group, 'Risposta sintetica']]);
+  assert.deepEqual(lines, ['sito_nuovo_tentativo motivo=tempo_scaduto ambito=gruppo', 'comando_elaborato ambito=gruppo']);
+  const d = h.gateway.health().diagnostics;
+  assert.equal(d.callbackAttempts, 1); assert.equal(d.callbackRetried, 1); assert.equal(d.callbackFailed, 0);
+});
+
+test('A retry stops after the second failure and never repeats definitive answers', async t => {
+  let calls = 0; let reason = 'tempo_scaduto';
+  const h = await harness(t, { callback: async () => { calls++; failing(reason); } }); await h.ready();
+  const emit = async id => { calls = 0; h.sockets[0].handlers.messages({ type: 'notify', messages: [incoming(id)] }); await h.gateway.idle(); return calls; };
+  assert.equal(await emit('twice'), 2); assert.equal(h.gateway.health().diagnostics.callbackFailed, 1);
+  for (reason of ['http_400', 'http_403', 'http_409', 'private reason']) assert.equal(await emit(reason), 1);
+});
+
+test('A command already saved by the first attempt is not answered or executed twice', async t => {
+  const lines = []; let calls = 0;
+  const h = await harness(t, { log: line => lines.push(line), callback: async () => ++calls === 1 ? failing('tempo_scaduto')
+    : { handled: true, duplicate: true, reaction: '✅' } }); await h.ready();
+  h.sockets[0].handlers.messages({ type: 'notify', messages: [incoming()] }); await h.gateway.idle();
+  assert.equal(h.sockets[0].sent.length, 0); assert.equal(h.sockets[0].reactions.length, 0);
+  assert.equal(lines.at(-1), 'comando_gia_elaborato ambito=gruppo');
+});
+
+test('No retry for an expired message, after a disconnect or before a restarting website had time', async t => {
+  let calls = 0; let before = () => {}; let reason = 'tempo_scaduto';
+  const h = await harness(t, { callback: async () => { calls++; before(); failing(reason); } }); await h.ready();
+  const emit = id => { calls = 0; h.sockets[0].handlers.messages({ type: 'notify', messages: [incoming(id)] }); };
+  before = () => h.setTime(now + 116000); emit('expired'); await h.gateway.idle(); assert.equal(calls, 1);
+  h.setTime(now); before = () => {}; reason = 'rete'; emit('restarting');
+  while (!h.scheduled.length) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(calls, 1); assert.equal(h.scheduled.at(-1).delay, 10000);
+  h.scheduled.at(-1).action(); await h.gateway.idle(); assert.equal(calls, 2);
+  before = () => h.gateway.disconnect(); reason = 'tempo_scaduto'; emit('disconnected'); await h.gateway.idle(); assert.equal(calls, 1);
+});
+
+test('Messages expired behind a slow request are reported, plain answers included', async t => {
+  const lines = []; const seen = [];
+  const h = await harness(t, { log: line => lines.push(line), callback: async payload => {
+    seen.push(payload.messageId); h.setTime(now + 121000); return { handled: false, duplicate: false, reaction: null };
+  } }); await h.ready(); lines.length = 0;
+  h.sockets[0].handlers.messages({ type: 'notify', messages: [incoming('first', { message: { conversation: '30/12' } }),
+    incoming('queued', { key: { ...incoming('queued').key, participant: '333@lid' }, message: { conversation: 'no' } })] });
+  await h.gateway.idle();
+  assert.deepEqual(seen, ['first']);
+  assert.deepEqual(lines, Array(2).fill('sito_non_ha_elaborato motivo=messaggio_scaduto ambito=gruppo'));
+});
+
+test('Disconnecting during the pause cancels the retry', async t => {
+  let calls = 0; const h = await harness(t, { callback: async () => { calls++; failing('rete'); } }); await h.ready();
+  h.sockets[0].handlers.messages({ type: 'notify', messages: [incoming()] });
+  while (!h.scheduled.length) await new Promise(resolve => setImmediate(resolve));
+  h.gateway.disconnect(); h.scheduled[0].action(); await h.gateway.idle(); assert.equal(calls, 1);
+});
+
+test('The callback honours the requested timeout', async () => {
+  const hanging = (_, { signal }) => new Promise((_, reject) => signal.addEventListener('abort', () => reject(signal.reason)));
+  const keepAlive = setTimeout(() => {}, 5000);
+  try {
+    await assert.rejects(createCallback('http://127.0.0.1:5238/internal/whatsapp/incoming', token, hanging)({}, 20), { reason: 'tempo_scaduto' });
+  } finally { clearTimeout(keepAlive); }
+});
+
 test('Log reports connection changes and is bounded per minute', async t => {
   const lines = []; const h = await harness(t, { log: line => lines.push(line) }); await h.ready();
   h.sockets[0].handlers.update({ connection: 'close', statusCode: 'private' });

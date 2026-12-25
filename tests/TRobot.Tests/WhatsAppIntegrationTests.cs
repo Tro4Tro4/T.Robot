@@ -247,6 +247,18 @@ public sealed partial class WhatsAppIntegrationTests
         Assert.Equal(["Warning Messaggio WhatsApp rifiutato: conflitto"], log.Lines);
     }
 
+    [Fact]
+    public async Task InterruptedCallbackSavesNothingAndTheSecondAttemptIsProcessedOnce()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); await Activate(p, f, service);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.IncomingAsync(Incoming(), new CancellationToken(true)));
+        var second = await service.IncomingAsync(Incoming());
+        Assert.True(second.Handled); Assert.False(second.Duplicate); Assert.NotNull(second.ReplyText);
+        var third = await service.IncomingAsync(Incoming());
+        Assert.True(third.Handled); Assert.True(third.Duplicate);
+    }
+
     private sealed class RecordingLogger : Microsoft.Extensions.Logging.ILogger<WhatsAppIncomingController>
     {
         public List<string> Lines { get; } = [];

@@ -1,0 +1,18 @@
+[Unit]
+Description=Keep the T.Robot website in memory with one local request
+After=trobot.service
+
+[Service]
+Type=oneshot
+User=trobot-whatsapp
+Group=trobot-whatsapp
+# Loopback only: no public traffic, no login and no data change.
+ExecStart=/usr/bin/curl --silent --show-error --fail --max-time 60 --output /dev/null --cacert /etc/trobot-whatsapp/localhost.crt https://localhost:5443/Access/Login
+TimeoutStartSec=75
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+CapabilityBoundingSet=
+MemoryMax=48M
+SyslogIdentifier=trobot-keepalive
