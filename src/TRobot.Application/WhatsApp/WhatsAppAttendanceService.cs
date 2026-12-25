@@ -72,7 +72,7 @@ public sealed partial class WhatsAppService
         dialogue.BeginEdit(stay?.Arrival, stay?.Days, household,
             await AttendanceSnapshotAsync(connection.EventId, participant.PersonId, household, ct));
         var text = stay is null ? "🧳 Soggiorno lasciato a metà, tipico degli umani. Quando arrivi?\nScrivi gg/mm oppure gg/mm/aaaa."
-            : $"✏️ Soggiorno registrato: arrivo {stay.Arrival:dd/MM/yyyy}, {stay.Days} giorni, fino al {stay.LastDay:dd/MM/yyyy}, {stay.Nights} notti.\nGià cambiato idea? Che sorpresa. Cosa vuoi cambiare?\n1 = arrivo\n2 = durata\n3 = entrambi";
+            : $"✏️ Registrato: {StayText(stay.Arrival, stay.Days)}.\nGià cambiato idea? Che sorpresa. Cosa vuoi cambiare?\n1 = arrivo\n2 = durata\n3 = entrambi";
         return await WithAttendanceDeadlineAsync(connection.EventId, text + "\n!annulla conserva i dati registrati. Hai 15 minuti.", ct);
     }
 
@@ -129,7 +129,7 @@ public sealed partial class WhatsAppService
         {
             if (!int.TryParse(text, out var choice) || choice is < 1 or > 3) return "✏️ Erano tre numeri, sacco di carne. Scrivi 1 per l'arrivo, 2 per la durata oppure 3 per entrambi.";
             dialogue.ChooseEdit(choice);
-            return choice == 2 ? "🧳 Per quanti giorni dovrò sopportarti? Scrivi da 1 a 31, arrivo e ultimo giorno inclusi."
+            return choice == 2 ? "🧳 Per quanti giorni dovrò sopportarti? Scrivi da 1 a 31, arrivo e ultimo giorno inclusi. " + DayVisitHint
                 : "📅 Quando arrivi? Stavolta pensaci. Scrivi gg/mm oppure gg/mm/aaaa.";
         }
         if (dialogue.Step == AttendanceDialogueStep.Arrival)
@@ -141,7 +141,7 @@ public sealed partial class WhatsAppService
             if (dialogue.PreserveDays)
                 return await SummarizeAttendanceAsync(connection, participant, dialogue, dialogue.Days!.Value, ct);
             var name = (await store.ParticipantsAsync(connection.EventId, ct)).Single(x => x.Id == participant.PersonId).Name;
-            return $"🧳 {SafeAttendanceName(name)}, per quanti giorni dovrò sopportarti? Scrivi un numero da 1 a 31 (arrivo e ultimo giorno inclusi).";
+            return $"🧳 {SafeAttendanceName(name)}, per quanti giorni dovrò sopportarti? Scrivi un numero da 1 a 31 (arrivo e ultimo giorno inclusi). " + DayVisitHint;
         }
         if (dialogue.Step == AttendanceDialogueStep.Days)
         {
@@ -179,7 +179,9 @@ public sealed partial class WhatsAppService
         }
         var fixedStay = await AttendanceSettingsAsync(connection.EventId, ct) is { AskStayDates: false };
         var saved = text != "no" && dialogue.HouseholdId.HasValue ? (fixedStay ? "🎉 Presenza salvata per tutta la famiglia! Umani in confezione risparmio." : "🎉 Presenza e date salvate per tutta la famiglia! Umani in confezione risparmio.")
+            : targets.Count > 1 && !fixedStay && dialogue.Days == 1 ? $"🎉 Presenza in giornata salvata per te e {Number(targets.Count - 1)} bambini collegati! Mangiate e sparite: vi ammiro."
             : targets.Count > 1 ? $"🎉 {(fixedStay ? "Presenza" : "Soggiorno")} salvat{(fixedStay ? "a" : "o")} per te e {Number(targets.Count - 1)} bambini collegati! Io ho fatto tutto, tu hai premuto due tasti. Prego."
+            : !fixedStay && dialogue.Days == 1 ? "🎉 Presenza in giornata salvata! Mangi e sparisci: ti ammiro. Per correggerla usa !presenza modifica."
             : fixedStay ? "🎉 Presenza salvata! Io ho fatto tutto, tu hai premuto due tasti. Prego." : "🎉 Soggiorno salvato! Io ho fatto tutto, tu hai premuto due tasti. Prego. Per correggerlo usa !presenza modifica.";
         if (lead is not null) saved = lead + "\n📅 La tua presenza vale per la data dell'evento.";
         return await AdvanceAttendanceQuestionAsync(connection.EventId, dialogue, null, saved, ct);
@@ -197,6 +199,13 @@ public sealed partial class WhatsAppService
         if (dialogue.HouseholdId.HasValue) return prompt;
         return await SaveAttendanceAsync(connection, participant, dialogue, "si", now, ct, $"🎉 {SafeAttendanceName(name)}, ci sei! Pazienza, la festa sopravviverà.");
     }
+
+    private const string DayVisitHint = "Se vieni solo in giornata e non dormi, scrivi 1.";
+
+    // Un solo giorno significa nessun pernottamento: "1 giorni, 0 notti" era fuorviante.
+    private static string StayText(DateOnly arrival, int days) => days == 1
+        ? $"solo il {arrival:dd/MM/yyyy}, in giornata, senza dormire"
+        : $"dal {arrival:dd/MM/yyyy} al {arrival.AddDays(days - 1):dd/MM/yyyy}, {days} giorni e {days - 1} {(days == 2 ? "notte" : "notti")}";
 
     private static string FamilyStatusLabel(ParticipationStatus status) => status == ParticipationStatus.Absent ? "assente" : "forse";
     private static string FamilyStatusCommand(ParticipationStatus status) => status == ParticipationStatus.Absent ? "no" : "forse";
@@ -263,7 +272,7 @@ public sealed partial class WhatsAppService
         dialogue.Summarize(days, household, await AttendanceSnapshotAsync(connection.EventId, participant.PersonId, household, ct));
         var fixedStay = await AttendanceSettingsAsync(connection.EventId, ct) is { AskStayDates: false };
         var summary = fixedStay ? $"📅 La presenza vale per l'evento: dal {dialogue.Arrival:dd/MM/yyyy}, {days} {(days == 1 ? "giorno" : "giorni")}.\n"
-            : $"📅 Dal {dialogue.Arrival:dd/MM/yyyy} al {dialogue.Arrival!.Value.AddDays(days - 1):dd/MM/yyyy}: {days} giorni, {days - 1} notti.\n";
+            : $"📅 Hai scelto: {StayText(dialogue.Arrival!.Value, days)}.\n";
         if (household.HasValue)
         {
             var family = await store.FindAsync<Household>(connection.EventId, household.Value, ct);
@@ -271,6 +280,8 @@ public sealed partial class WhatsAppService
             return summary + $"👨‍👩‍👧 Confermi {(fixedStay ? "la presenza" : "le stesse date")} per tutta la famiglia {SafeAttendanceName(family!.Name)}?\nSì per tutti, no "
                 + (children == 0 ? "solo per te" : $"per te e {Number(children)} bambini collegati") + ". !annulla per interrompere.";
         }
+        if (!fixedStay && days == 1)
+            return summary + "✅ Confermi la visita in giornata? Sì per salvare, no per ricominciare e rovinarmi la giornata.";
         return summary + "✅ Confermi il tuo soggiorno? Sì per salvare, no per ricominciare e rovinarmi la giornata.";
     }
 

@@ -35,6 +35,42 @@ public sealed partial class WhatsAppService
         return true;
     }, ct);
 
+    /// <summary>
+    /// Registra o corregge dal portale il soggiorno di un confermato, con gli stessi limiti del dialogo WhatsApp.
+    /// Un giorno solo significa visita in giornata, senza pernottamento. Vale solo per la persona scelta.
+    /// </summary>
+    public Task<bool> SaveStayAsync(Guid actorId, Guid eventId, Guid personId, DateOnly arrival, int days,
+        bool confirmed, CancellationToken ct = default) => operations.ChangeAsync(actorId, eventId, async token =>
+    {
+        Confirm(confirmed);
+        if (await AttendanceSettingsAsync(eventId, token) is { AskStayDates: false })
+            throw new LocalValidationException("Per questo evento le date seguono l'evento: non si registrano soggiorni individuali.");
+        var participant = (await store.ParticipationsAsync(eventId, token)).FirstOrDefault(x => x.PersonId == personId)
+            ?? throw new LocalValidationException("Il partecipante non appartiene all'evento.");
+        if (participant.Status != ParticipationStatus.Confirmed)
+            throw new LocalValidationException("Registra prima la presenza confermata della persona.");
+        var ev = await store.EventAsync(eventId, token) ?? throw new LocalAccessException();
+        var eventDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(ev.StartsAtUtc, TimeZoneInfo.FindSystemTimeZoneById(ev.TimeZoneId)));
+        if (Math.Abs(arrival.DayNumber - eventDate.DayNumber) > 31)
+            throw new LocalValidationException($"L'arrivo deve essere fra il {eventDate.AddDays(-31):dd/MM/yyyy} e il {eventDate.AddDays(31):dd/MM/yyyy}.");
+        if (days is < 1 or > 31) throw new LocalValidationException("I giorni devono essere da 1 a 31.");
+        var stay = await store.FindAsync<AttendanceStay>(eventId, personId, token);
+        // Un dialogo WhatsApp gia' aperto non deve sovrascrivere le date decise dall'organizzatore, nemmeno se confermate uguali.
+        var closed = await CloseAttendanceAsync(eventId, personId, token);
+        if (stay is not null && stay.Arrival == arrival && stay.Days == days)
+        {
+            if (closed) await store.SaveAsync(token);
+            return false;
+        }
+        var change = new AttendanceStayChange(eventId, personId, actorId, actorId, stay?.Arrival, stay?.Days,
+            participant.Status, arrival, days, clock.GetUtcNow().UtcDateTime);
+        if (stay is null) { stay = new(eventId, personId); store.Add(stay); }
+        stay.Set(arrival, days); store.Add(change);
+        operations.Audit(eventId, actorId, change.Id, "Attendance", "StaySavedFromPortal");
+        await store.SaveAsync(token);
+        return true;
+    }, ct);
+
     private async Task<AttendanceCollectionInfo> AttendanceCollectionInfoAsync(Guid eventId, CancellationToken ct)
     {
         var ev = await store.EventAsync(eventId, ct) ?? throw new LocalAccessException();

@@ -56,10 +56,14 @@ public sealed class AccommodationCostService(ILocalStore store, LocalOperations 
             var child = members.Any(m => m.PersonId == person.PersonId && m.IsActive && m.Kind == HouseholdMemberKind.Child);
             if (!stays.TryGetValue(person.PersonId, out var stay))
                 return new AccommodationCostLine(person.PersonId, person.Name, child, null, null, null, "Soggiorno da completare");
+            // Chi viene in giornata non dorme: l'alloggio non e' "da definire", vale zero.
+            if (stay.Nights == 0)
+                return new AccommodationCostLine(person.PersonId, person.Name, child, 0, null, 0m,
+                    "In giornata: nessun costo di alloggio", stay.Arrival, stay.LastDay, 0m, 0m);
             var rate = rates.FirstOrDefault(r => r.Nights == stay.Nights);
             if (rate is null)
                 return new AccommodationCostLine(person.PersonId, person.Name, child, stay.Nights, null, null,
-                    stay.Nights == 0 ? "Nessuna notte: nessun costo di alloggio" : $"Manca la tariffa per {stay.Nights} notti", stay.Arrival, stay.LastDay);
+                    $"Manca la tariffa per {stay.Nights} {(stay.Nights == 1 ? "notte" : "notti")}", stay.Arrival, stay.LastDay);
             var cost = child ? AccommodationCostRules.ChildShare(rate.Amount, percent) : rate.Amount;
             var touristTax = decimal.Round(tax * stay.Nights, 2, MidpointRounding.AwayFromZero);
             decimal? energy = null; var pending = false;

@@ -55,10 +55,12 @@ public sealed partial class WhatsAppService
         var text = "💸🤖 *Il tuo conto, firmato T.Robot*\nSiediti. Respira. Piangi piano, che sto lavorando. 🧮\n\n";
         if (lodgingPending)
             text += $"🏠 *Alloggio: da definire* ({mine.Note?.TrimEnd('.')})\n";
-        else if (mine.Cost is { } lodgingCost)
+        else if (lodgingPriced && mine.Nights == 0)
+            text += $"🏠 *Alloggio: {Eur(0m)}*\n• Vieni in giornata il {mine.Arrival:dd/MM}: niente notte, niente affitto. Furbo.\n";
+        else if (lodgingPriced && mine.Cost is { } lodgingCost)
         {
             text += $"🏠 *Alloggio: {Eur(mine.Total!.Value)}*{(mine.EnergyPending ? " (provvisorio)" : "")}\n"
-                + $"• Affitto: {Eur(lodgingCost)} ({mine.Nights} notti, dal {mine.Arrival:dd/MM} al {mine.LastDay:dd/MM}{(mine.IsChild ? $", tariffa bambino {stay.ChildPercent}%" : "")})\n";
+                + $"• Affitto: {Eur(lodgingCost)} ({mine.Nights} {(mine.Nights == 1 ? "notte" : "notti")}, dal {mine.Arrival:dd/MM} al {mine.LastDay:dd/MM}{(mine.IsChild ? $", tariffa bambino {stay.ChildPercent}%" : "")})\n";
             if (stay.TouristTaxPerNight > 0m) text += $"• Tassa di soggiorno: {Eur(mine.TouristTax ?? 0m)}\n";
             if (stay.EnergyPerApartmentNight > 0m)
                 text += $"• Adeguamento energetico: {(mine.Energy is { } energy ? Eur(energy) : "da definire, manca ancora l'appartamento")}\n";

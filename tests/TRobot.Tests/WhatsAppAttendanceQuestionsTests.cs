@@ -14,6 +14,126 @@ public sealed partial class WhatsAppIntegrationTests
         service.AddAttendanceQuestionAsync(f.OrganizerPersonId, f.EventId, "Come sali alla baita?", "A piedi\nCon il gatto delle nevi", true);
 
     [Fact]
+    public async Task DayVisitHasClearTextsAndNoLodgingCost()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); var person = await Activate(p, f, service);
+        await p.GetRequiredService<TRobot.Application.Lodging.AccommodationCostService>().SaveRateAsync(f.OrganizerPersonId, f.EventId, 2, 130m, true);
+        await service.IncomingAsync(Incoming("!presenza si", "day-1"));
+        Assert.Contains("scrivi 1", (await service.IncomingAsync(Incoming("31/12", "day-2"))).ReplyText);
+        var summary = (await service.IncomingAsync(Incoming("1", "day-3"))).ReplyText!;
+        Assert.Contains("in giornata, senza dormire", summary); Assert.Contains("Confermi la visita in giornata?", summary);
+        Assert.DoesNotContain("notti", summary); Assert.DoesNotContain("1 giorni", summary);
+        Assert.Contains("Presenza in giornata salvata", (await service.IncomingAsync(Incoming("si", "day-4"))).ReplyText);
+        Assert.Contains("in giornata, senza dormire", (await service.IncomingAsync(Incoming("!presenza modifica", "day-5"))).ReplyText);
+        var cost = await service.IncomingAsync(Incoming("!costo", "day-6"));
+        Assert.True(cost.ReplyPrivately); Assert.Contains("Alloggio: 0 €", cost.ReplyText); Assert.Contains("Totale per te: 0 €", cost.ReplyText);
+        Assert.DoesNotContain("da definire", cost.ReplyText); Assert.DoesNotContain("provvisorio", cost.ReplyText);
+        var line = (await p.GetRequiredService<TRobot.Application.Lodging.AccommodationCostService>().OverviewAsync(f.OrganizerPersonId, f.EventId)).Lines.Single(x => x.PersonId == person);
+        Assert.Equal(0m, line.Total); Assert.Equal(0, line.Nights);
+    }
+
+    [Fact]
+    public async Task TwoDaysAreOneNightInTheSummary()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); await Activate(p, f, service);
+        await service.IncomingAsync(Incoming("!presenza si", "two-1")); await service.IncomingAsync(Incoming("31/12", "two-2"));
+        Assert.Contains("2 giorni e 1 notte.", (await service.IncomingAsync(Incoming("2", "two-3"))).ReplyText);
+    }
+
+    [Fact]
+    public async Task OrganizerRecordsAStayWithHistoryAuditAndValidation()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); var person = await Activate(p, f, service);
+        var db = p.GetRequiredService<TRobotDbContext>();
+        var start = await db.Events.Where(x => x.Id == f.EventId).Select(x => x.StartsAtUtc).SingleAsync();
+        var day = DateOnly.FromDateTime(start);
+        Task<bool> Save(DateOnly arrival, int days, bool confirmed = true, Guid? actor = null) =>
+            service.SaveStayAsync(actor ?? f.OrganizerPersonId, f.EventId, person, arrival, days, confirmed);
+        await Assert.ThrowsAsync<LocalValidationException>(() => Save(day, 1)); // presenza non ancora confermata
+        await service.IncomingAsync(Incoming("!presenza si", "portal-1")); // lascia aperta la domanda sull'arrivo
+        await Assert.ThrowsAsync<LocalValidationException>(() => Save(day, 1, confirmed: false));
+        await Assert.ThrowsAsync<LocalValidationException>(() => Save(day, 0));
+        await Assert.ThrowsAsync<LocalValidationException>(() => Save(day, 32));
+        await Assert.ThrowsAsync<LocalValidationException>(() => Save(day.AddDays(40), 1));
+        await Assert.ThrowsAsync<LocalAccessException>(() => Save(day, 1, actor: Guid.NewGuid()));
+        Assert.Empty(await db.Set<AttendanceStay>().AsNoTracking().ToListAsync());
+
+        Assert.True(await Save(day, 1)); Assert.False(await Save(day, 1)); Assert.True(await Save(day, 3));
+        var stay = await db.Set<AttendanceStay>().AsNoTracking().SingleAsync(); Assert.Equal((day, 3), (stay.Arrival, stay.Days));
+        var changes = await db.Set<AttendanceStayChange>().AsNoTracking().ToListAsync();
+        Assert.Equal(2, changes.Count); Assert.All(changes, x => Assert.Equal(f.OrganizerPersonId, x.ActorId));
+        Assert.Single(changes, x => x.PreviousDays == 1 && x.Days == 3);
+        Assert.Equal(2, await db.Set<LocalAudit>().CountAsync(x => x.Action == "StaySavedFromPortal"));
+        // Il dialogo rimasto aperto e' chiuso: una vecchia risposta non cambia piu' le date.
+        Assert.False((await service.IncomingAsync(Incoming("30/12", "portal-2"))).Handled);
+        // Vale anche quando l'organizzatore conferma date identiche.
+        await service.IncomingAsync(Incoming("!presenza modifica", "portal-3")); Assert.False(await Save(day, 3));
+        Assert.False((await service.IncomingAsync(Incoming("1", "portal-4"))).Handled);
+        // Con date fisse dell'evento non esistono soggiorni individuali.
+        await service.SetAttendanceStayModeAsync(f.OrganizerPersonId, f.EventId, false, 1, 0, true);
+        await Assert.ThrowsAsync<LocalValidationException>(() => Save(day, 2));
+    }
+
+    [Fact]
+    public async Task OneDayEventWithOnlyFeesShowsNoLodgingSection()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); await Activate(p, f, service);
+        await service.SetAttendanceStayModeAsync(f.OrganizerPersonId, f.EventId, false, 1, 0, true);
+        await p.GetRequiredService<TRobot.Application.Attendance.ParticipationFeeService>().SetFeesAsync(f.OrganizerPersonId, f.EventId, 40m, 20m, 0, true);
+        await service.IncomingAsync(Incoming("!presenza si", "fees-1"));
+        Assert.Equal(1, await p.GetRequiredService<TRobotDbContext>().Set<AttendanceStay>().CountAsync());
+        var text = (await service.IncomingAsync(Incoming("!costo", "fees-2"))).ReplyText!;
+        Assert.Contains("Totale per te: 40 €", text); Assert.DoesNotContain("Alloggio", text); Assert.DoesNotContain("Affitto", text);
+    }
+
+    [Fact]
+    public async Task DayVisitorInAFamilyDoesNotMakeTheTotalProvisional()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var service = Service(p, new FakeGateway(), new Clock()); var sender = await Activate(p, f, service);
+        var db = p.GetRequiredService<TRobotDbContext>();
+        (await db.EventParticipants.SingleAsync()).ChangeStatus(ParticipationStatus.Confirmed, Now);
+        var household = new Household(f.EventId, "Famiglia Sintetica", Guid.NewGuid()); db.Add(household);
+        db.Add(new HouseholdMember(f.EventId, household.Id, sender, HouseholdMemberKind.Adult, null, Guid.NewGuid()));
+        var other = SummaryPerson(db, f.EventId, ParticipationStatus.Confirmed, household);
+        foreach (var (id, days) in new[] { (sender, 1), (other, 3) }) { var stay = new AttendanceStay(f.EventId, id); stay.Set(new DateOnly(2030, 12, 31), days); db.Add(stay); }
+        await db.SaveChangesAsync();
+        await CostService(p).SaveRateAsync(f.OrganizerPersonId, f.EventId, 2, 130m, true);
+        var text = (await service.IncomingAsync(Incoming("!costo", "mixed"))).ReplyText!;
+        Assert.Contains("Alloggio: 0 €", text); Assert.Contains("Nucleo Famiglia Sintetica: 130 €", text); Assert.DoesNotContain("provvisorio", text);
+    }
+
+    [Fact]
+    public async Task StayFormRequiresLoginAndAntiforgeryAndSavesTheIsoDate()
+    {
+        await using var f = new LocalWebFactory();
+        using var client = f.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        Guid person; DateOnly day;
+        using (var scope = f.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TRobotDbContext>();
+            var participant = await db.EventParticipants.FirstAsync(x => x.EventId == f.EventId); person = participant.PersonId;
+            participant.ChangeStatus(ParticipationStatus.Confirmed, Now); await db.SaveChangesAsync();
+            day = DateOnly.FromDateTime(await db.Events.Where(x => x.Id == f.EventId).Select(x => x.StartsAtUtc).SingleAsync());
+        }
+        var token = Token(await client.GetStringAsync("/Access/Login"));
+        await client.PostAsync("/Access/Login", Form(("UserName", LocalWebFactory.UserName), ("Password", LocalWebFactory.Password), ("__RequestVerificationToken", token)));
+        var page = await client.GetStringAsync("/Stays?eventId=" + f.EventId); token = Token(page);
+        Assert.Contains("Registra o correggi un soggiorno", page);
+        var fields = new[] { ("EventId", f.EventId.ToString()), ("PersonId", person.ToString()), ("Arrival", day.ToString("yyyy-MM-dd")), ("Days", "1"), ("Confirmed", "true") };
+        Assert.Equal(System.Net.HttpStatusCode.BadRequest, (await client.PostAsync("/Stays/Stay", Form(fields))).StatusCode);
+        Assert.Equal(System.Net.HttpStatusCode.Redirect, (await client.PostAsync("/Stays/Stay", Form([.. fields, ("__RequestVerificationToken", token)]))).StatusCode);
+        Assert.Contains("In giornata", await client.GetStringAsync("/Stays?eventId=" + f.EventId));
+        using var check = f.Services.CreateScope();
+        var stay = await check.ServiceProvider.GetRequiredService<TRobotDbContext>().Set<AttendanceStay>().SingleAsync(x => x.Id == person);
+        Assert.Equal((day, 1), (stay.Arrival, stay.Days));
+    }
+
+    [Fact]
     public async Task FixedDateEventConfirmsPresenceWithoutAskingDatesOrNights()
     {
         await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;

@@ -76,7 +76,7 @@ public sealed class AccommodationCostTests
         decimal? CostOf(Guid id) => page.Lines.Single(x => x.PersonId == id).Cost;
         Assert.Equal(150m, CostOf(adult3.PersonId)); Assert.Equal(130m, CostOf(adult2)); Assert.Equal(75m, CostOf(child3));
         Assert.Null(CostOf(noStay)); Assert.Equal("Soggiorno da completare", page.Lines.Single(x => x.PersonId == noStay).Note);
-        Assert.Null(CostOf(noRate)); Assert.Equal("Manca la tariffa per 1 notti", page.Lines.Single(x => x.PersonId == noRate).Note);
+        Assert.Null(CostOf(noRate)); Assert.Equal("Manca la tariffa per 1 notte", page.Lines.Single(x => x.PersonId == noRate).Note);
         Assert.DoesNotContain(page.Lines, x => x.PersonId == absent);
         Assert.Equal(355m, page.Total); Assert.Equal(2, page.WithoutCost);
         Assert.True(page.Lines.Single(x => x.PersonId == child3).IsChild);

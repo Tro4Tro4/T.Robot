@@ -55,6 +55,15 @@ public sealed class StaysController(WhatsAppService service, ParticipationFeeSer
     });
 
     [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> Stay(AttendanceStayInput input, CancellationToken ct) => ExecuteAsync(async () =>
+    {
+        if (!ModelState.IsValid) return BadRequest("Scegli la persona, la data di arrivo e i giorni.");
+        var changed = await service.SaveStayAsync(ActorId, input.EventId, input.PersonId, input.Arrival, input.Days, input.Confirmed, ct);
+        TempData["EventNotice"] = changed ? "Soggiorno registrato dal portale." : "Soggiorno gia' uguale: nessuna modifica.";
+        return RedirectToAction(nameof(Index), new { input.EventId });
+    });
+
+    [HttpPost, ValidateAntiForgeryToken]
     public Task<IActionResult> Fees(AttendanceFeesInput input, CancellationToken ct) => ExecuteAsync(async () =>
     {
         if (!ModelState.IsValid) return BadRequest("Controlla gli importi in EUR: punto o virgola, massimo due decimali.");

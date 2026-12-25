@@ -202,9 +202,30 @@
 @foreach (var person in Model.People)
 {
     var status = person.Status switch { ParticipationStatus.Confirmed => "Confermato", ParticipationStatus.Absent => "Assente", ParticipationStatus.Undecided => "Indeciso", _ => "Senza risposta" };
-    <tr><td>@person.Name</td><td>@status</td>@if (!singleDay) { <td>@(person.Stay?.Arrival.ToString("dd/MM/yyyy") ?? (person.Status == ParticipationStatus.Confirmed ? "Da completare" : "-"))</td><td>@person.Stay?.Days</td><td>@person.Stay?.LastDay.ToString("dd/MM/yyyy")</td><td>@person.Stay?.Nights</td> }</tr>
+    <tr><td>@person.Name</td><td>@status</td>@if (!singleDay) { <td>@(person.Stay?.Arrival.ToString("dd/MM/yyyy") ?? (person.Status == ParticipationStatus.Confirmed ? "Da completare" : "-"))</td><td>@person.Stay?.Days</td><td>@person.Stay?.LastDay.ToString("dd/MM/yyyy")</td><td>@(person.Stay?.Nights == 0 ? "In giornata" : person.Stay?.Nights.ToString())</td> }</tr>
 }
 </tbody></table></div>
+@if (Model.Collection.AskStayDates && confirmed.Length > 0)
+{
+    <section class="card card-body mb-4" aria-labelledby="stay-title">
+        <h2 id="stay-title" class="h4">Registra o correggi un soggiorno</h2>
+        <form asp-action="Stay" method="post" class="d-flex flex-wrap gap-2 align-items-end">
+            <input type="hidden" name="EventId" value="@Model.EventId" />
+            <input type="hidden" name="Confirmed" value="true" />
+            <div><label class="form-label" for="stay-person">Persona</label>
+                <select id="stay-person" class="form-select" name="PersonId" required>
+                    <option value="">Scegli una persona</option>
+                    @foreach (var person in confirmed) { <option value="@person.PersonId">@person.Name</option> }
+                </select></div>
+            <div><label class="form-label" for="stay-arrival">Arrivo</label>
+                <input id="stay-arrival" class="form-control" type="date" name="Arrival" required /></div>
+            <div><label class="form-label" for="stay-days">Giorni</label>
+                <input id="stay-days" class="form-control" type="number" min="1" max="31" name="Days" required /></div>
+            <button class="btn btn-outline-primary" type="submit">Salva soggiorno</button>
+        </form>
+        <p class="form-text">Vale solo per la persona scelta e sostituisce le sue date. Con 1 giorno la persona viene in giornata e non dorme: nessun costo di alloggio. Se la persona sta rispondendo al bot, il dialogo si chiude: eventuali domande aggiuntive si completano da questa pagina.</p>
+    </section>
+}
 <h2 class="h4">Presenze giornaliere</h2>
 @if (singleDay) { <p>Evento di un solo giorno: la presenza coincide con i confermati.</p> }
 else if (Model.Days.Count == 0) { <p>Nessun soggiorno confermato completo.</p> }

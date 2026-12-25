@@ -46,6 +46,15 @@ public sealed class AttendanceAnswerInput
     public bool Confirmed { get; set; }
 }
 
+public sealed class AttendanceStayInput
+{
+    [BindRequired] public Guid EventId { get; set; }
+    [BindRequired] public Guid PersonId { get; set; }
+    [BindRequired] public DateOnly Arrival { get; set; }
+    [BindRequired] public int Days { get; set; }
+    public bool Confirmed { get; set; }
+}
+
 public sealed class AttendanceFeesInput
 {
     [BindRequired] public Guid EventId { get; set; }

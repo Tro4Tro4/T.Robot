@@ -10,7 +10,7 @@ public sealed partial class WhatsAppService
         + "Ti faccio una domanda alla volta, così non ti confondi. Rispondi qui nel gruppo:\n\n"
         + "📅 *Quando arrivi?*\nScrivi la data, per esempio 30/12 oppure 30/12/2026.\n\n"
         + "🧳 *Quanti giorni resti?*\nScrivi solo il numero, da 1 a 31. Contiamo anche il giorno di arrivo!\n"
-        + "Esempio: arrivo 30/12 e 4 giorni = fino al 02/01, per 3 notti.\n\n"
+        + "Esempio: arrivo 30/12 e 4 giorni = fino al 02/01, per 3 notti.\nVieni solo in giornata, per esempio a cena? Scrivi 1: niente notti.\n\n"
         + "🏡 *Tutta la famiglia o missione in solitaria?*\n"
         + "Se sei un adulto del nucleo, ti chiedo se confermare le stesse date per tutti:\n"
         + "• sì = tutta la famiglia;\n• no = tu e i bambini collegati a te, con le tue date.\n"

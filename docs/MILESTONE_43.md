@@ -20,6 +20,12 @@ Solo testi in `src/TRobot.Application/WhatsApp`: presenza e soggiorno, famiglia,
 
 Su richiesta esplicita, un solo messaggio al gruppo Capodanno il 25 dicembre 2026 alle 12:00 italiane, testo approvato dall'utente. Timer monouso `trobot-natale.timer` sulla VM, che usa direttamente `/send` del gateway: il messaggio non compare tra quelli del portale. Non e' un precedente per invii automatici.
 
+## Visita in giornata
+
+Per chi viene un solo giorno senza dormire il bot diceva "1 giorni, 0 notti" e `!costo` segnava l'alloggio "da definire". Ora i testi parlano di presenza in giornata, l'alloggio vale zero e la pagina Soggiorni ha un modulo per registrare o correggere arrivo e giorni di un confermato. Nessuna migrazione.
+
 ## Stato
 
 Suite .NET 774/774 (773 nel giro completo, piu' un test aggiornato al nuovo testo e rieseguito), gateway 76/76, revisione indipendente APPROVED. Rilascio Web e gateway autorizzato dall'utente il 25 dicembre 2026 insieme alla M42.
+
+Visita in giornata: suite .NET 780/780, revisione indipendente APPROVED dopo una correzione. Non ancora rilasciata.
