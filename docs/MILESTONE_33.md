@@ -12,7 +12,7 @@ Eccezione esplicita alla precedente regola senza DM: `!proponi` nel gruppo autor
 2. Il bot chiede giorno, pasto (colazione, pranzo, cena), piatto e disponibilita a cucinare.
 3. Il riepilogo richiede `!conferma` prima di creare la proposta.
 4. `!annulla` interrompe la sessione privata e scarta i dati incompleti.
-5. La sessione scade esattamente dopo cinque minuti dall'avvio. Le risposte e la ripresa non prolungano il termine. Nessun messaggio automatico alla scadenza; risposte tardive non confermano la proposta.
+5. La sessione scade esattamente dopo cinque minuti dall'avvio. Le risposte e la ripresa non prolungano il termine. Dal 25 dicembre 2026, dopo la conferma parte subito un nuovo dialogo di cinque minuti per un altro piatto, chiuso da `fine` o `!annulla`. Nessun messaggio automatico alla scadenza; risposte tardive non confermano la proposta.
 6. Le proposte confermate restano nel portale, raggruppate per giorno e pasto, con autore e disponibilita. Proposte simili di autori diversi rimangono distinte.
 
 ## Confini della milestone

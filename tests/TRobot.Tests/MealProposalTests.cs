@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TRobot.Application.Local;
 using TRobot.Application.Menu;
+using TRobot.Application.WhatsApp;
 using TRobot.Domain;
 using TRobot.Infrastructure.Persistence;
 using LocalWebFactory = TRobot.Tests.WebFlowTests.LocalWebFactory;
@@ -46,7 +47,7 @@ public sealed partial class WhatsAppIntegrationTests
         await service.IncomingAsync(Incoming("Pasta", "stay-dish") with { IsPrivate = true });
         await service.IncomingAsync(Incoming("1", "stay-offer") with { IsPrivate = true });
         await service.IncomingAsync(Incoming("!conferma", "stay-confirm") with { IsPrivate = true });
-        Assert.Equal(MealProposalStep.Closed, (await db.Set<MealProposalSession>().SingleAsync()).Step);
+        Assert.Equal(MealProposalStep.Day, (await db.Set<MealProposalSession>().SingleAsync()).Step);
         Assert.Single(await db.Set<MealProposal>().ToListAsync());
     }
 
@@ -171,7 +172,8 @@ public sealed partial class WhatsAppIntegrationTests
         var db = provider.GetRequiredService<TRobotDbContext>(); var proposal = await db.Set<MealProposal>().SingleAsync();
         Assert.Equal(person, proposal.PersonId); Assert.Equal(new DateOnly(2030, 12, 31), proposal.Day);
         Assert.Equal(MealKind.Dinner, proposal.Meal); Assert.Equal("Lasagne", proposal.DishName); Assert.True(proposal.OffersToCook);
-        var session = await db.Set<MealProposalSession>().SingleAsync(); Assert.Equal(MealProposalStep.Closed, session.Step);
+        Assert.Contains("Un altro piatto?", result.ReplyText);
+        var session = await db.Set<MealProposalSession>().SingleAsync(); Assert.Equal(MealProposalStep.Day, session.Step);
         Assert.Null(session.DishName); Assert.Null(session.Day); Assert.Null(session.OffersToCook);
         Assert.Empty(await db.Set<MenuItem>().ToListAsync());
         var store = provider.GetRequiredService<ILocalStore>(); var archive = new MealProposalService(store, new(store, clock));
@@ -209,5 +211,116 @@ public sealed partial class WhatsAppIntegrationTests
         Assert.Equal(reason == "cancel", result.Handled);
         Assert.Empty(await db.Set<MealProposal>().ToListAsync());
         var session = await db.Set<MealProposalSession>().SingleAsync(); Assert.Equal(MealProposalStep.Closed, session.Step); Assert.Null(session.DishName);
+    }
+
+    private static async Task<WhatsAppIncomingResult> ProposeDish(WhatsAppService service, string id, string day, string dish, DateTime at)
+    {
+        WhatsAppIncomingResult result = new(false); var step = 0;
+        foreach (var text in new[] { day, "cena", dish, "1", "!conferma" })
+            result = await service.IncomingAsync(Incoming(text, $"{id}-{step++}") with { IsPrivate = true, TimestampUnixSeconds = new DateTimeOffset(at).ToUnixTimeSeconds() });
+        return result;
+    }
+
+    [Fact]
+    public async Task MealDialogueContinuesWithAnotherDishUntilTheUserFinishes()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var clock = new Clock(); var service = Service(p, new FakeGateway(), clock); await Activate(p, f, service); await SetStayEvent(p, f); await ConfirmMealProposalStay(p, f.EventId);
+        var db = p.GetRequiredService<TRobotDbContext>();
+        Task<WhatsAppIncomingResult> Say(string text, string id) => service.IncomingAsync(Incoming(text, id) with
+            { IsPrivate = true, TimestampUnixSeconds = new DateTimeOffset(clock.Utc).ToUnixTimeSeconds() });
+        await service.IncomingAsync(Incoming("!proponi", "again-start"));
+        Assert.Contains("Un altro piatto?", (await ProposeDish(service, "one", "31/12", "Lasagne", clock.Utc)).ReplyText);
+        // Ogni piatto ha i propri cinque minuti.
+        clock.Utc = Now.AddMinutes(4); Assert.Contains("Per quale giorno", (await Say("sì", "again-yes")).ReplyText);
+        Assert.Contains("Non ho capito", (await Say("boh", "again-what")).ReplyText);
+        await ProposeDish(service, "two", "30/12", "Risotto", clock.Utc);
+        Assert.Equal(Now.AddMinutes(9), (await db.Set<MealProposalSession>().SingleAsync()).ExpiresAtUtc);
+        // Annullare il terzo non tocca i primi due.
+        clock.Utc = Now.AddMinutes(8); await Say("31/12", "again-day"); Assert.Contains("già registrati restano", (await Say("!annulla", "again-cancel")).ReplyText);
+        Assert.Equal(["Lasagne", "Risotto"], await db.Set<MealProposal>().OrderBy(x => x.DishName).Select(x => x.DishName).ToArrayAsync());
+        Assert.False((await Say("31/12", "again-closed")).Handled);
+    }
+
+    [Theory]
+    [InlineData("fine")]
+    [InlineData("No, grazie!")]
+    [InlineData("!annulla")]
+    public async Task MealDialogueFinishesAfterASavedDish(string text)
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var clock = new Clock(); var service = Service(p, new FakeGateway(), clock); await Activate(p, f, service); await SetStayEvent(p, f); await ConfirmMealProposalStay(p, f.EventId);
+        var db = p.GetRequiredService<TRobotDbContext>();
+        await service.IncomingAsync(Incoming("!proponi", "finish-start"));
+        // Prima del primo piatto "fine" non e' una risposta valida.
+        Assert.Contains("Per quale giorno", (await service.IncomingAsync(Incoming("fine", "finish-early") with { IsPrivate = true })).ReplyText);
+        await ProposeDish(service, "finish", "31/12", "Lasagne", clock.Utc);
+        Assert.Contains("già registrati sono al sicuro", (await service.IncomingAsync(Incoming(text, "finish-end") with { IsPrivate = true })).ReplyText);
+        Assert.Equal(MealProposalStep.Closed, (await db.Set<MealProposalSession>().SingleAsync()).Step);
+        Assert.Equal(1, await db.Set<MealProposal>().CountAsync());
+        Assert.False((await service.IncomingAsync(Incoming("grazie", "finish-after") with { IsPrivate = true })).Handled);
+    }
+
+    [Fact]
+    public async Task WaitingForAnotherDishNeverBlocksANewCommandOrAnotherEvent()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var clock = new Clock(); var service = Service(p, new FakeGateway(), clock); var person = await Activate(p, f, service); await SetStayEvent(p, f); await ConfirmMealProposalStay(p, f.EventId);
+        var db = p.GetRequiredService<TRobotDbContext>();
+        await service.IncomingAsync(Incoming("!proponi", "wait-start")); await ProposeDish(service, "wait", "31/12", "Lasagne", clock.Utc);
+        // Un nuovo !proponi riparte con cinque minuti pieni.
+        clock.Utc = Now.AddMinutes(4); var at = new DateTimeOffset(clock.Utc).ToUnixTimeSeconds();
+        await service.IncomingAsync(Incoming("!proponi", "wait-again") with { TimestampUnixSeconds = at });
+        Assert.Equal(Now.AddMinutes(9), (await db.Set<MealProposalSession>().SingleAsync()).ExpiresAtUtc);
+        await ProposeDish(service, "wait-two", "30/12", "Risotto", clock.Utc);
+        // !preferenze non trova una proposta "da completare".
+        var preferences = await service.IncomingAsync(Incoming("!preferenze", "wait-preferences") with { TimestampUnixSeconds = at });
+        Assert.DoesNotContain("Hai una proposta aperta", preferences.ReplyText);
+        await service.IncomingAsync(Incoming("!annulla", "wait-cancel") with { IsPrivate = true, TimestampUnixSeconds = at });
+        await service.IncomingAsync(Incoming("!proponi", "wait-third") with { TimestampUnixSeconds = at }); await ProposeDish(service, "wait-three", "30/12", "Polenta", clock.Utc);
+
+        var next = new Event("Secondo evento proposte", new DateTime(2030, 12, 31, 12, 0, 0, DateTimeKind.Utc)); var binding = new WhatsAppConnection(next.Id);
+        binding.Activate("second-group@g.us", f.OrganizerPersonId, Now); binding.UpdateFeatures(WhatsAppFeatureSet.All);
+        db.AddRange(next, new EventParticipant(next.Id, person), new EventOrganizer(next.Id, f.OrganizerPersonId), binding);
+        foreach (var sender in Incoming().SenderIds) db.Add(new WhatsAppIdentityAlias(next.Id, Options().Fingerprint("sender", sender), person));
+        await db.SaveChangesAsync();
+        await service.IncomingAsync(Incoming("!proponi", "other-start") with { GroupId = "second-group@g.us", TimestampUnixSeconds = at });
+        await service.IncomingAsync(Incoming("!annulla", "other-cancel") with { IsPrivate = true, TimestampUnixSeconds = at });
+        db.ChangeTracker.Clear();
+        Assert.All(await db.Set<MealProposalSession>().ToArrayAsync(), x => Assert.Equal(MealProposalStep.Closed, x.Step));
+        Assert.Equal(3, await db.Set<MealProposal>().CountAsync());
+
+        // Due eventi entrambi in attesa: risponde l'ultimo e l'altro si chiude.
+        var stay = new AttendanceStay(next.Id, person); stay.Set(new(2030, 12, 30), 3); db.Add(stay);
+        (await db.EventParticipants.SingleAsync(x => x.EventId == next.Id)).ChangeStatus(ParticipationStatus.Confirmed, Now); await db.SaveChangesAsync();
+        async Task Start(string group, string id, DateTime when)
+        {
+            clock.Utc = when;
+            await service.IncomingAsync(Incoming("!proponi", id) with { GroupId = group, TimestampUnixSeconds = new DateTimeOffset(when).ToUnixTimeSeconds() });
+            await ProposeDish(service, id, "31/12", "Piatto " + id, when);
+        }
+        await Start(Group, "both-first", Now.AddMinutes(5)); await Start("second-group@g.us", "both-second", Now.AddMinutes(6));
+        Assert.True((await service.IncomingAsync(Incoming("30/12", "both-day") with { IsPrivate = true, TimestampUnixSeconds = new DateTimeOffset(clock.Utc).ToUnixTimeSeconds() })).Handled);
+        db.ChangeTracker.Clear();
+        Assert.Equal(MealProposalStep.Meal, (await db.Set<MealProposalSession>().SingleAsync(x => x.EventId == next.Id)).Step);
+        Assert.Equal(MealProposalStep.Closed, (await db.Set<MealProposalSession>().SingleAsync(x => x.EventId == f.EventId)).Step);
+    }
+
+    [Fact]
+    public async Task LateOrRepeatedMessagesNeverCloseTheWaitForAnotherDish()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var clock = new Clock(); var service = Service(p, new FakeGateway(), clock); await Activate(p, f, service); await SetStayEvent(p, f); await ConfirmMealProposalStay(p, f.EventId);
+        var db = p.GetRequiredService<TRobotDbContext>();
+        await service.IncomingAsync(Incoming("!proponi", "late-start"));
+        // Il sito elabora la conferma dieci secondi dopo l'invio.
+        clock.Utc = Now.AddSeconds(10); await ProposeDish(service, "late", "31/12", "Lasagne", Now);
+        Assert.True((await service.IncomingAsync(Incoming("!conferma", "late-4") with { IsPrivate = true })).Duplicate);
+        Assert.False((await service.IncomingAsync(Incoming("!conferma", "late-again") with { IsPrivate = true })).Handled);
+        db.ChangeTracker.Clear(); Assert.Equal(MealProposalStep.Day, (await db.Set<MealProposalSession>().SingleAsync()).Step);
+        // Le preferenze non ancora aperte non interrompono l'attesa.
+        Assert.Contains("non sono ancora aperte", (await service.IncomingAsync(Incoming("!preferenze", "late-preferences"))).ReplyText);
+        var next = await service.IncomingAsync(Incoming("30/12", "late-day") with { IsPrivate = true, TimestampUnixSeconds = new DateTimeOffset(clock.Utc).ToUnixTimeSeconds() });
+        Assert.Contains("Per quale pasto", next.ReplyText); Assert.Equal(1, await db.Set<MealProposal>().CountAsync());
     }
 }

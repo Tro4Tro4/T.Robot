@@ -25,7 +25,9 @@ public sealed partial class WhatsAppService
             return Reply("Hai un dialogo preferenze aperto. Completalo o scrivi !annulla in privato prima di proporre un piatto.");
 
         var proposals = await store.FindAsync<MealProposalSession>(connection.EventId, voter, ct);
-        if (starting && proposals is not null && proposals.Step != MealProposalStep.Closed
+        var waiting = starting && proposals is not null && proposals.Step == MealProposalStep.Day
+            && proposals.IsFollowUp(await store.ListAsync<MealProposal>(connection.EventId, ct));
+        if (starting && !waiting && proposals is not null && proposals.Step != MealProposalStep.Closed
             && proposals.ActorId == actor && proposals.GroupId == connection.GroupId && proposals.ConnectionRevision == connection.Revision
             && proposals.IdentityFingerprint == identity && now >= proposals.StartedAtUtc && now < proposals.ExpiresAtUtc)
             return Reply("Hai una proposta aperta. Completala o scrivi !annulla in privato prima di iniziare le preferenze.");
@@ -48,6 +50,8 @@ public sealed partial class WhatsAppService
         }
         if (people.Count == 0) { session?.Close(); return Reply("Per votare serve la classificazione adulta e il collegamento dei figli aggiornato dagli organizzatori."); }
         var sortedPeople = people.OrderBy(x => x.PersonId).ToArray();
+        // Only a preference dialogue that really starts ends the wait for another dish.
+        if (waiting) proposals!.Close();
         if (starting && !valid)
         {
             session ??= new(connection.EventId, voter);

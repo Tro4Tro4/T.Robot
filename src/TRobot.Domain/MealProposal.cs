@@ -73,8 +73,12 @@ public sealed class MealProposalSession : ILocalRecord
         Require(MealProposalStep.Confirmation);
         if (utc.Kind != DateTimeKind.Utc || utc < StartedAtUtc || utc >= ExpiresAtUtc) throw new InvalidOperationException("Sessione scaduta.");
         var proposal = new MealProposal(EventId, Id, Day!.Value, Meal!.Value, DishName!, OffersToCook!.Value, utc);
-        Close(); return proposal;
+        // Another dish is a new dialogue with its own five minutes. Same instant as the saved proposal: see IsFollowUp.
+        Start(ActorId, GroupId, ConnectionRevision, IdentityFingerprint, utc); return proposal;
     }
+    /// <summary>True when this dialogue was opened by confirming the previous dish, not by a command.</summary>
+    public bool IsFollowUp(IEnumerable<MealProposal> proposals) =>
+        Step != MealProposalStep.Closed && proposals.Any(x => x.EventId == EventId && x.PersonId == Id && x.CreatedAtUtc == StartedAtUtc);
     public void Close()
     { Step = MealProposalStep.Closed; Day = null; Meal = null; DishName = null; OffersToCook = null; Revision++; }
     private void Require(MealProposalStep step)

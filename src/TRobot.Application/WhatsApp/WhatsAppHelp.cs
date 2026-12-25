@@ -28,7 +28,7 @@ public sealed partial class WhatsAppService
         + "!riepilogo gg/mm[/aaaa] [pagina]\nStesso riepilogo per un giorno preciso, per esempio !riepilogo 31/12. Conta i confermati il cui soggiorno comprende quel giorno. Indecisi, assenti e senza risposta restano complessivi.";
     private const string MealsHelpProposalsOpen = "🍝 *Pasti*\n\n*Proporre un piatto*\n!proponi\nTi scrivo in privato: scegli giorno, pasto e piatto e dici se ti offri di cucinarlo. "
         + "Serve la presenza confermata con le date del soggiorno e puoi proporre solo nei giorni in cui ci sei. "
-        + "Hai cinque minuti dall'avvio; !annulla interrompe. La raccolta resta aperta finché gli organizzatori non la chiudono.\n\n*Votare i piatti*\n";
+        + "Hai cinque minuti per ogni piatto; !annulla interrompe. Dopo la conferma puoi proporne subito un altro o scrivere fine. La raccolta resta aperta finché gli organizzatori non la chiudono.\n\n*Votare i piatti*\n";
     private const string MealsHelpProposalsClosed = "🍝 *Pasti*\n\n*Proporre un piatto*\nLa raccolta delle proposte è chiusa.\n\n*Votare i piatti*\n";
     private const string MealsHelpVoteOpen = "!preferenze\nTi scrivo in privato: scegli per chi (te o un bambino collegato), poi giorno e pasto, poi i piatti. "
         + "Si vota nei giorni del soggiorno confermato di chi riceve il voto. Puoi sceglierne più di uno; controlli il riepilogo e salvi con !conferma. Hai cinque minuti dall'avvio; !annulla scarta le modifiche.";

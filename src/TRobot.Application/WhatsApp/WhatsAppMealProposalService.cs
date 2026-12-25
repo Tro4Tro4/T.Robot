@@ -5,7 +5,7 @@ namespace TRobot.Application.WhatsApp;
 
 public sealed partial class WhatsAppService
 {
-    private sealed record PrivateMealRoute(WhatsAppConnection Connection, Guid Actor, Guid Voter, string Identity);
+    private sealed record PrivateMealRoute(WhatsAppConnection Connection, Guid Actor, Guid Voter, string Identity, MealProposalSession? Waiting = null);
 
     private async Task<WhatsAppIncomingResult> MealIncomingAsync(WhatsAppIncoming input, CancellationToken ct)
     {
@@ -100,6 +100,8 @@ public sealed partial class WhatsAppService
                 return new(true, ReplyText: "La raccolta delle proposte e chiusa. Scrivi !preferenze nel gruppo per consultare la votazione.",
                     ReplyOperationId: receipt.Id, ReplyPrivately: true);
             }
+            // After a saved dish the dialogue waits for another one: it must never look like an unfinished proposal.
+            var followUp = valid && session!.IsFollowUp(await store.ListAsync<MealProposal>(connection.EventId, token));
             string? reply;
             var success = false;
             string? rejection = null;
@@ -108,7 +110,7 @@ public sealed partial class WhatsAppService
             if (!input.IsPrivate)
             {
                 if (session is null) { session = new(connection.EventId, participant.PersonId); store.Add(session); }
-                if (!valid) session.Start(actor, connection.GroupId!, connection.Revision, identity, now);
+                if (!valid || followUp && session.Step == MealProposalStep.Day) session.Start(actor, connection.GroupId!, connection.Revision, identity, now);
                 reply = MealPrompt(session, eventDate);
             }
             else
@@ -121,7 +123,12 @@ public sealed partial class WhatsAppService
                 if (timestamp.Ticks < session!.StartedAtUtc.Ticks - session.StartedAtUtc.Ticks % TimeSpan.TicksPerSecond)
                     return new WhatsAppIncomingResult(false);
                 if (text.Equals("!annulla", StringComparison.OrdinalIgnoreCase))
-                { session.Close(); reply = "Proposta annullata. Nessun piatto registrato. Gli altri ospiti ringraziano."; }
+                {
+                    reply = !followUp ? "Proposta annullata. Nessun piatto registrato. Gli altri ospiti ringraziano."
+                        : session.Step == MealProposalStep.Day ? MealFinished : "Questo piatto è annullato, quelli già registrati restano. Gli altri ospiti ringraziano a metà.";
+                    session.Close();
+                }
+                else if (followUp && session.Step == MealProposalStep.Day && IsMealFinish(text)) { session.Close(); reply = MealFinished; }
                 else if (text.Equals("!proponi", StringComparison.OrdinalIgnoreCase)) reply = MealPrompt(session, eventDate);
                 else
                 {
@@ -164,7 +171,8 @@ public sealed partial class WhatsAppService
                             }
                             break;
                     }
-                    reply = success ? "Proposta registrata per gli organizzatori. Io non ho lo stomaco, e per una volta mi sento fortunato." : rejection is null ? MealPrompt(session, eventDate)
+                    reply = success ? "Proposta registrata per gli organizzatori. Io non ho lo stomaco, e per una volta mi sento fortunato.\n\n" + MealAnother
+                        : rejection is null ? followUp && session.Step == MealProposalStep.Day && !IsMealContinue(text) ? "Non ho capito, e la colpa è tua. " + MealAnother : MealPrompt(session, eventDate)
                         : rejection + (session.Step == MealProposalStep.Day ? "\n" + MealPrompt(session, eventDate) : "");
                 }
             }
@@ -194,10 +202,14 @@ public sealed partial class WhatsAppService
             {
                 var valid = proposal.ActorId == actor && proposal.GroupId == groupId
                     && proposal.ConnectionRevision == connection.Revision && proposal.IdentityFingerprint == identity
-                    && new DateTimeOffset(timestamp).ToUnixTimeSeconds() >= new DateTimeOffset(proposal.StartedAtUtc).ToUnixTimeSeconds()
                     && now >= proposal.StartedAtUtc && now < proposal.ExpiresAtUtc;
                 if (valid && connection.Allows(WhatsAppFeature.MealProposals))
-                    routes.Add(new(connection, actor, participant.PersonId, identity));
+                {
+                    // A message older than the dialogue (late delivery or retry) is ignored, never a reason to close it.
+                    if (new DateTimeOffset(timestamp).ToUnixTimeSeconds() >= new DateTimeOffset(proposal.StartedAtUtc).ToUnixTimeSeconds())
+                        routes.Add(new(connection, actor, participant.PersonId, identity, proposal.Step == MealProposalStep.Day
+                            && proposal.IsFollowUp(await store.ListAsync<MealProposal>(connection.EventId, ct)) ? proposal : null));
+                }
                 else { proposal.Close(); await store.SaveAsync(ct); }
             }
 
@@ -211,6 +223,14 @@ public sealed partial class WhatsAppService
             }
         }
         // Zero or more than one open dialog: never choose an event arbitrarily.
+        // A dialogue only waiting for another dish gives way to the one in progress, or to the latest one waiting.
+        if (routes.Count > 1)
+        {
+            var latest = routes.All(x => x.Waiting is not null) ? routes.MaxBy(x => x.Waiting!.StartedAtUtc) : null;
+            var ended = routes.Where(x => x.Waiting is not null && x != latest).ToArray();
+            foreach (var route in ended) { route.Waiting!.Close(); routes.Remove(route); }
+            if (ended.Length > 0) await store.SaveAsync(ct);
+        }
         return routes.Count == 1 ? routes[0] : null;
     }
 
@@ -246,6 +266,12 @@ public sealed partial class WhatsAppService
         if (stay is null || stay.Days < 1 || stay.Arrival == default) return "Per proporre un piatto serve il tuo soggiorno con le date confermate.";
         return day < stay.Arrival || day > stay.LastDay ? $"Giorno fuori dal tuo soggiorno confermato, dal {stay.Arrival:dd/MM/yyyy} al {stay.LastDay:dd/MM/yyyy}." : null;
     }
+
+    private const string MealAnother = "🍽️ Un altro piatto? Scrivi direttamente il giorno (gg/mm) e ripartiamo, oppure *fine* per terminare. Hai altri cinque minuti.";
+    private const string MealFinished = "Finito! I piatti già registrati sono al sicuro. Il tuo stomaco, non so. 🤖";
+    private static bool IsMealFinish(string text) => text.Replace(",", "").TrimEnd('.', '!').ToLowerInvariant()
+        is "fine" or "no" or "no grazie" or "basta" or "stop" or "termina" or "ho finito" or "grazie";
+    private static bool IsMealContinue(string text) => text.TrimEnd('.', '!').ToLowerInvariant() is "si" or "sì" or "ok" or "altro" or "un altro";
 
     private static string MealPrompt(MealProposalSession session, DateOnly eventDate) => session.Step switch
     {
