@@ -17,10 +17,26 @@
 }
 else
 {
+    var open = Model.Events.Where(x => !x.IsClosed).ToArray();
+    var closed = Model.Events.Where(x => x.IsClosed).ToArray();
+    @if (open.Length == 0)
+    {
+        <p>Nessun evento aperto.</p>
+    }
     <ul class="event-list">
-    @foreach (var ev in Model.Events)
+    @foreach (var ev in open)
     {
         <li><a asp-action="Details" asp-route-id="@ev.Id"><strong>@ev.Name</strong><span>Apri evento e partecipanti</span></a></li>
     }
     </ul>
+    @if (closed.Length > 0)
+    {
+        <h2 class="h4 mt-4">Eventi chiusi</h2>
+        <ul class="event-list">
+        @foreach (var ev in closed)
+        {
+            <li><a asp-action="Details" asp-route-id="@ev.Id"><strong>@ev.Name</strong><span>Chiuso: consulta dati e contabilità</span></a></li>
+        }
+        </ul>
+    }
 }

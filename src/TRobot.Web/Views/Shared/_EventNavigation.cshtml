@@ -1,5 +1,6 @@
 @model Guid
 @inject TRobot.Web.Security.PortalModules PortalModules
+@inject TRobot.Application.Events.EventClosureService EventClosure
 @{
     var currentController = ViewContext.RouteData.Values["controller"]?.ToString();
     string? Current(string controller) => string.Equals(currentController, controller, StringComparison.OrdinalIgnoreCase) ? "page" : null;
@@ -9,8 +10,13 @@
         "stays" => "Soggiorni", "lodging" => "Alloggi", "mealproposals" => "Proposte pasti", "mealvoting" => "Preferenze pasti", "whatsapp" => "WhatsApp",
         "messages" => "Messaggi", "accounting" => "Contabilità", "history" => "Storico",
         "tasks" => "Attività", "menu" => "Menu", "polls" => "Sondaggi", "games" => "Giochi",
+        "eventclosure" => "Chiusura evento",
         _ => "Evento"
     };
+    _ = Guid.TryParse(User.FindFirst(TRobot.Application.Accounts.AccountClaims.PersonId)?.Value, out var actorId);
+    var closedAt = await EventClosure.ClosedAtAsync(actorId, Model, Context.RequestAborted);
+    var canClose = await EventClosure.CanCloseAsync(actorId, Context.RequestAborted);
+    var accounting = string.Equals(currentController, "Accounting", StringComparison.OrdinalIgnoreCase);
 }
 <details class="event-menu" open data-mobile-collapse>
 <summary><span>@currentLabel</span><span class="event-menu-hint">Cambia sezione</span></summary>
@@ -38,6 +44,10 @@
     <a asp-controller="Accounting" aria-current="@Current("Accounting")" asp-action="Index" asp-route-eventId="@Model">Contabilità</a>
     <a asp-controller="AccommodationCosts" aria-current="@Current("AccommodationCosts")" asp-action="Index" asp-route-eventId="@Model">Costi alloggio</a>
     <a asp-controller="History" aria-current="@Current("History")" asp-action="Index" asp-route-eventId="@Model">Storico</a>
+    @if (canClose)
+    {
+        <a asp-controller="EventClosure" aria-current="@Current("EventClosure")" asp-action="Index" asp-route-eventId="@Model">Chiusura evento</a>
+    }
     </div></div>
     <details class="event-nav-other" open="@(new[] { "Tasks", "Menu", "Polls", "Games" }.Contains(currentController, StringComparer.OrdinalIgnoreCase))">
         <summary>Altri moduli</summary>
@@ -54,4 +64,11 @@
     </details>
 </nav>
 </details>
+@if (closedAt is { } closed)
+{
+    <div class="alert alert-warning" role="status" data-event-closed="@(accounting ? "accounting" : "readonly")">
+        <strong>Evento chiuso il @closed.ToString("dd/MM/yyyy").</strong>
+        @(accounting ? "Spese e pagamenti restano modificabili." : "Dati in sola consultazione; spese e pagamenti restano modificabili dalla Contabilità.")
+    </div>
+}
 <partial name="_EventGuide" model="Model" />

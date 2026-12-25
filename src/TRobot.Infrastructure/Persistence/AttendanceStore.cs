@@ -35,8 +35,11 @@ public sealed class AttendanceStore(TRobotDbContext db) : IAttendanceStore, IDem
                join organizer in db.EventOrganizers on ev.Id equals organizer.EventId
                where organizer.PersonId == actorId && organizer.IsActive
                    && !db.Users.Any(u => u.PersonId == actorId && !u.IsEnabled)
-               orderby ev.StartsAtUtc
-               select new EventOption(ev.Id, ev.Name)).ToListAsync(ct);
+               orderby ev.ClosedAtUtc != null, ev.StartsAtUtc
+               select new EventOption(ev.Id, ev.Name, ev.ClosedAtUtc != null)).ToListAsync(ct);
+
+    public Task<bool> IsEventClosedAsync(Guid eventId, CancellationToken ct) =>
+        db.Events.AnyAsync(x => x.Id == eventId && x.ClosedAtUtc != null, ct);
 
     public async Task<AttendanceDashboard> GetDashboardAsync(Guid eventId, CancellationToken ct)
     {

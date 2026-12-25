@@ -18,7 +18,7 @@ public sealed class AccountingService(ILocalStore store, LocalOperations operati
 {
     // One transaction gives all balances a coherent snapshot of presences, weights and ledger rows.
     public Task<AccountingOverview> ListAsync(Guid actorId, Guid eventId, CancellationToken ct = default) =>
-        operations.ChangeAsync(actorId, eventId, token => ComputeAsync(store, eventId, token), ct);
+        operations.ChangeEvenIfClosedAsync(actorId, eventId, token => ComputeAsync(store, eventId, token), ct);
 
     /// <summary>Calcolo condiviso con la risposta WhatsApp sui costi: nessuna autorizzazione, il chiamante l'ha gia' verificata.</summary>
     internal static async Task<AccountingOverview> ComputeAsync(ILocalStore store, Guid eventId, CancellationToken token)
@@ -53,7 +53,7 @@ public sealed class AccountingService(ILocalStore store, LocalOperations operati
     }
 
     public Task<Guid> DeclareExpenseAsync(Guid actorId, Guid eventId, ExpenseDeclaration input, CancellationToken ct = default) =>
-        operations.ChangeAsync(actorId, eventId, async token =>
+        operations.ChangeEvenIfClosedAsync(actorId, eventId, async token =>
         {
             var candidate = new Expense(eventId, input.OperationId, input.AdvancedByPersonId, actorId, input.Description, input.Amount, clock.GetUtcNow().UtcDateTime);
             var existing = await store.FindAsync<Expense>(eventId, candidate.Id, token);
@@ -69,7 +69,7 @@ public sealed class AccountingService(ILocalStore store, LocalOperations operati
         }, ct);
 
     public Task<Guid> DeclarePaymentAsync(Guid actorId, Guid eventId, PaymentDeclaration input, CancellationToken ct = default) =>
-        operations.ChangeAsync(actorId, eventId, async token =>
+        operations.ChangeEvenIfClosedAsync(actorId, eventId, async token =>
         {
             var candidate = new Payment(eventId, input.OperationId, input.FromPersonId, input.ToPersonId, actorId, input.Amount, clock.GetUtcNow().UtcDateTime);
             var existing = await store.FindAsync<Payment>(eventId, candidate.Id, token);
@@ -85,7 +85,7 @@ public sealed class AccountingService(ILocalStore store, LocalOperations operati
         }, ct);
 
     public Task<bool> ExpenseTransitionAsync(Guid actorId, Guid eventId, Guid id, int revision, ExpenseStatus target, bool confirmed,
-        CancellationToken ct = default) => operations.ChangeAsync(actorId, eventId, async token =>
+        CancellationToken ct = default) => operations.ChangeEvenIfClosedAsync(actorId, eventId, async token =>
     {
         var expense = await store.FindAsync<Expense>(eventId, id, token) ?? throw new LocalAccessException();
         LocalOperations.Revision(expense, revision);
@@ -94,7 +94,7 @@ public sealed class AccountingService(ILocalStore store, LocalOperations operati
     }, ct);
 
     public Task<bool> PaymentTransitionAsync(Guid actorId, Guid eventId, Guid id, int revision, PaymentStatus target, bool confirmed,
-        CancellationToken ct = default) => operations.ChangeAsync(actorId, eventId, async token =>
+        CancellationToken ct = default) => operations.ChangeEvenIfClosedAsync(actorId, eventId, async token =>
     {
         var payment = await store.FindAsync<Payment>(eventId, id, token) ?? throw new LocalAccessException();
         LocalOperations.Revision(payment, revision);
@@ -103,7 +103,7 @@ public sealed class AccountingService(ILocalStore store, LocalOperations operati
     }, ct);
 
     public Task<bool> ConfigureAsync(Guid actorId, Guid eventId, decimal childWeight, int revision, bool confirmed, CancellationToken ct = default) =>
-        operations.ChangeAsync(actorId, eventId, async token =>
+        operations.ChangeEvenIfClosedAsync(actorId, eventId, async token =>
         {
             Confirm(confirmed);
             var settings = await store.FindAsync<AccountingSettings>(eventId, eventId, token);
@@ -118,7 +118,7 @@ public sealed class AccountingService(ILocalStore store, LocalOperations operati
         }, ct);
 
     public Task<bool> OverrideAsync(Guid actorId, Guid eventId, Guid personId, Guid operationId, decimal? weight, int revision, bool confirmed,
-        CancellationToken ct = default) => operations.ChangeAsync(actorId, eventId, async token =>
+        CancellationToken ct = default) => operations.ChangeEvenIfClosedAsync(actorId, eventId, async token =>
     {
         Confirm(confirmed); await Participant(eventId, personId, token);
         var row = (await store.ListAsync<ParticipantWeight>(eventId, token)).SingleOrDefault(x => x.PersonId == personId);

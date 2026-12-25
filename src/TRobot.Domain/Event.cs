@@ -33,9 +33,25 @@ public sealed class Event
     public int Revision { get; private set; }
     public string? Location { get; private set; }
     public string? Program { get; private set; }
+    public DateTime? ClosedAtUtc { get; private set; }
+    public bool IsClosed => ClosedAtUtc.HasValue;
+
+    public bool Close(DateTime utc)
+    {
+        if (utc.Kind != DateTimeKind.Utc) throw new ArgumentException("La data deve essere UTC.", nameof(utc));
+        if (IsClosed) return false;
+        Revision = checked(Revision + 1); ClosedAtUtc = utc; return true;
+    }
+
+    public bool Reopen()
+    {
+        if (!IsClosed) return false;
+        Revision = checked(Revision + 1); ClosedAtUtc = null; return true;
+    }
 
     public bool UpdateDetails(string name, DateTime startsAtUtc, string timeZoneId, string? location = null, string? program = null)
     {
+        if (IsClosed) throw new InvalidOperationException("Evento chiuso: riaprilo prima di modificarlo.");
         // Validate before changing any field; failed edits leave the entity unchanged.
         var validated = new Event(name, startsAtUtc, timeZoneId, location, program);
         if (Name == validated.Name && StartsAtUtc == validated.StartsAtUtc && TimeZoneId == validated.TimeZoneId

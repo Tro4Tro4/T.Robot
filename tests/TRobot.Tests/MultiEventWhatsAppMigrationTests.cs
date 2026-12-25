@@ -23,7 +23,7 @@ public sealed class MultiEventWhatsAppMigrationTests
         var eventA = new Event("Evento A", Now);
         var eventB = new Event("Evento B", Now);
         var person = new Person("Organizzatore sintetico");
-        db.AddRange(eventA, eventB, person,
+        await MigrationUpgradeTests.InsertLegacyEvent(db, eventA); await MigrationUpgradeTests.InsertLegacyEvent(db, eventB); db.AddRange(person,
             new EventOrganizer(eventA.Id, person.Id, OrganizerRole.Administrator),
             new EventOrganizer(eventB.Id, person.Id, OrganizerRole.Administrator));
         await db.SaveChangesAsync();
@@ -101,7 +101,7 @@ public sealed class MultiEventWhatsAppMigrationTests
 
         var ev = new Event("Evento A", Now);
         var person = new Person("Organizzatore sintetico");
-        db.AddRange(ev, person, new EventOrganizer(ev.Id, person.Id, OrganizerRole.Administrator));
+        await MigrationUpgradeTests.InsertLegacyEvent(db, ev); db.AddRange(person, new EventOrganizer(ev.Id, person.Id, OrganizerRole.Administrator));
         await db.SaveChangesAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO "WhatsAppConnections" ("Id", "EventId", "GroupId", "ActorId", "Enabled", "ActivatedAtUtc", "Revision")

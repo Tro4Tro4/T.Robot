@@ -23,7 +23,7 @@ public sealed class MealProposalMigrationTests
         var person = new Person("Partecipante precedente", "synthetic-meal-migration");
         var participant = new EventParticipant(ev.Id, person.Id);
         participant.ChangeStatus(ParticipationStatus.Confirmed, DateTime.UtcNow);
-        db.AddRange(ev, person, participant, new EventOrganizer(ev.Id, person.Id),
+        await MigrationUpgradeTests.InsertLegacyEvent(db, ev); db.AddRange(person, participant, new EventOrganizer(ev.Id, person.Id),
             new OrganizerUser
             {
                 Id = Guid.NewGuid(), PersonId = person.Id, UserName = "synthetic-migration",

@@ -74,7 +74,7 @@ public sealed class AutomaticSchedulerTests
         await connection.OpenAsync();
         await using var db = new TRobotDbContext(new DbContextOptionsBuilder<TRobotDbContext>().UseSqlite(connection).Options);
         await db.GetService<IMigrator>().MigrateAsync("20261017022511_SimulationActions");
-        var ev = new Event("Evento precedente", Noon); db.Add(ev); await db.SaveChangesAsync();
+        var ev = new Event("Evento precedente", Noon); await MigrationUpgradeTests.InsertLegacyEvent(db, ev); await db.SaveChangesAsync();
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO BotSettings (Id, EventId, Revision, Paused, QuietStartHour, QuietEndHour, MaxSpontaneousPerDay, Sarcasm) VALUES ({ev.Id}, {ev.Id}, 7, 1, 22, 8, 2, 4)");
         await db.Database.MigrateAsync();
         var settings = await db.Set<BotSettings>().SingleAsync();
@@ -387,6 +387,7 @@ public sealed class AutomaticSchedulerTests
     {
         public Task<bool> CanManageAsync(Guid actorId, Guid eventId, CancellationToken ct) { beforeAuthorize(eventId, ct); return inner.CanManageAsync(actorId, eventId, ct); }
         public Task<Event?> EventAsync(Guid eventId, CancellationToken ct) => inner.EventAsync(eventId, ct);
+        public Task<Event?> EventForUpdateAsync(Guid eventId, CancellationToken ct) => inner.EventForUpdateAsync(eventId, ct);
         public Task<IReadOnlyList<LocalPerson>> PeopleAsync(Guid eventId, CancellationToken ct) => inner.PeopleAsync(eventId, ct);
         public Task<IReadOnlyList<LocalPerson>> ParticipantsAsync(Guid eventId, CancellationToken ct) => inner.ParticipantsAsync(eventId, ct);
         public Task<IReadOnlyList<LocalParticipation>> ParticipationsAsync(Guid eventId, CancellationToken ct) => inner.ParticipationsAsync(eventId, ct);

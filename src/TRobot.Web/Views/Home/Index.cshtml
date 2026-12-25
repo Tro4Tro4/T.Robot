@@ -27,7 +27,7 @@ else
         <select id="eventId" name="eventId" class="form-select">
             @foreach (var ev in Model.Events)
             {
-                <option value="@ev.Id" selected="@(ev.Id == dashboard.EventId)">@ev.Name</option>
+                <option value="@ev.Id" selected="@(ev.Id == dashboard.EventId)">@ev.Name@(ev.IsClosed ? " (chiuso)" : "")</option>
             }
         </select>
         <button type="submit" class="btn btn-outline-secondary mt-2">Mostra presenze</button>

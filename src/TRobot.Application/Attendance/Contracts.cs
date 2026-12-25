@@ -4,7 +4,7 @@ namespace TRobot.Application.Attendance;
 
 public sealed record SimulatedMessage(Guid EventId, string SenderId, string MessageId, string Text);
 public sealed record SimulationResult(bool Duplicate, bool Changed, ParticipationStatus Status);
-public sealed record EventOption(Guid Id, string Name);
+public sealed record EventOption(Guid Id, string Name, bool IsClosed = false);
 public sealed record SenderOption(string SenderId, string DisplayName);
 public sealed record AttendanceDashboard(Guid EventId, string EventName, int Confirmed, int Undecided,
     int Absent, int NoResponse, IReadOnlyList<SenderOption> Senders, string? Location = null, string? Program = null, int ConfirmedChildren = 0)
@@ -21,6 +21,7 @@ public interface IAttendanceStore
 {
     Task<bool> IsOrganizerAsync(Guid eventId, Guid actorId, CancellationToken ct);
     Task<bool> IsEnabledOrganizerAsync(Guid eventId, Guid actorId, CancellationToken ct);
+    Task<bool> IsEventClosedAsync(Guid eventId, CancellationToken ct);
     Task<IReadOnlyList<EventOption>> GetEventsAsync(Guid actorId, CancellationToken ct);
     Task<AttendanceDashboard> GetDashboardAsync(Guid eventId, CancellationToken ct);
     Task<EventParticipant?> FindParticipantAsync(Guid eventId, string senderId, CancellationToken ct);

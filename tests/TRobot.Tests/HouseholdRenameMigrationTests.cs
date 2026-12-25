@@ -21,7 +21,7 @@ public sealed class HouseholdRenameMigrationTests
         var ev = new Event("Evento prima della rinomina nuclei", DateTime.UtcNow);
         var adult = new Person("Adulto precedente");
         var child = new Person("Bambino precedente");
-        db.AddRange(ev, adult, child, new EventParticipant(ev.Id, adult.Id), new EventParticipant(ev.Id, child.Id));
+        await MigrationUpgradeTests.InsertLegacyEvent(db, ev); db.AddRange(adult, child, new EventParticipant(ev.Id, adult.Id), new EventParticipant(ev.Id, child.Id));
         await db.SaveChangesAsync();
         var householdId = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO Households (Id, EventId, Name, Revision) VALUES ({householdId}, {ev.Id}, {"Nucleo precedente"}, {3})");

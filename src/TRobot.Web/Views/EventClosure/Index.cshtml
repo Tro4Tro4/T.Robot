@@ -1,0 +1,86 @@
+@model TRobot.Application.Events.EventClosurePage
+@using TRobot.Domain
+@{
+    ViewData["Title"] = "Chiusura evento - " + Model.Event.Name;
+    var farewell = Model.Farewell?.Status;
+}
+<h1>Chiusura evento - @Model.Event.Name</h1>
+<partial name="_EventNavigation" model="Model.Event.Id" />
+@if (TempData["ClosureNotice"] is string notice) { <div class="alert alert-info" role="status">@notice</div> }
+<div data-closed-allowed>
+@if (!Model.Event.IsClosed)
+{
+    <h2 class="h4">1. Saluta il gruppo (facoltativo)</h2>
+    @if (farewell == WhatsAppLiveMessageStatus.Sent)
+    {
+        <p class="alert alert-success">Saluto inviato nel gruppo.</p>
+    }
+    else if (farewell is WhatsAppLiveMessageStatus.Sending or WhatsAppLiveMessageStatus.Uncertain)
+    {
+        <p class="alert alert-warning">Esito del saluto non certo: controlla nel gruppo prima di chiudere o di prepararne un altro.</p>
+    }
+    else if (farewell == WhatsAppLiveMessageStatus.Draft)
+    {
+        <p>Bozza pronta, non ancora inviata. <a asp-controller="WhatsApp" asp-action="Preview" asp-route-eventId="@Model.Event.Id" asp-route-id="@Model.Farewell!.Id">Apri l'anteprima e conferma l'invio</a>.</p>
+    }
+    @if (!Model.GroupActive || !Model.GatewayEnabled)
+    {
+        <p>Nessun gruppo WhatsApp attivo per questo evento: il saluto non può essere inviato.</p>
+    }
+    else if (farewell != WhatsAppLiveMessageStatus.Sent)
+    {
+        <form asp-action="Farewell" method="post" class="mb-4">
+            <input type="hidden" name="EventId" value="@Model.Event.Id" />
+            <input type="hidden" name="OperationId" value="@Guid.NewGuid()" />
+            <label for="farewell-body" class="form-label">Testo del saluto</label>
+            <textarea id="farewell-body" name="Body" class="form-control mb-2" rows="12" maxlength="1000" required>@Model.FarewellText</textarea>
+            <p class="form-text">Prepara solo una bozza: vedrai l'anteprima e invierai con una conferma separata.</p>
+            <button type="submit" class="btn btn-outline-primary">Prepara il saluto</button>
+        </form>
+    }
+    <h2 class="h4">2. Chiudi l'evento</h2>
+    <ul>
+        <li>@(Model.GroupActive ? "Il bot smette di rispondere nel gruppo di questo evento." : "Nessun gruppo WhatsApp da scollegare.") Gli altri eventi continuano normalmente.</li>
+        <li>@(Model.QueuedMessages == 0 ? "Nessun messaggio in coda." : $"Messaggi in coda che verranno annullati: {Model.QueuedMessages}.")</li>
+        <li>Partecipanti, soggiorni, alloggi, tariffe e pasti diventano di sola consultazione. Spese e pagamenti restano modificabili.</li>
+        <li>Non viene cancellato nulla. Un amministratore può riaprire l'evento.</li>
+    </ul>
+    <form asp-action="Close" method="post">
+        <input type="hidden" name="EventId" value="@Model.Event.Id" />
+        <input type="hidden" name="Revision" value="@Model.Event.Revision" />
+        <div class="form-check mb-3">
+            <input id="close-confirmed" name="Confirmed" type="checkbox" value="true" class="form-check-input" required />
+            <label for="close-confirmed" class="form-check-label">Confermo la chiusura di @Model.Event.Name@(Model.GroupActive && farewell != WhatsAppLiveMessageStatus.Sent ? ", anche senza saluto inviato" : "")</label>
+        </div>
+        <button type="submit" class="btn btn-danger">Chiudi evento</button>
+    </form>
+}
+else
+{
+    @if (Model.GatewayEnabled && !Model.OtherGroupsActive)
+    {
+        <h2 class="h4">Nessun altro gruppo attivo</h2>
+        <p>Nessun evento usa più WhatsApp. Puoi scollegare anche il dispositivo; le associazioni e la registrazione restano conservate.</p>
+        <form asp-action="Disconnect" method="post" class="mb-4">
+            <input type="hidden" name="EventId" value="@Model.Event.Id" />
+            <input type="hidden" name="Revision" value="@Model.Event.Revision" />
+            <div class="form-check mb-3">
+                <input id="disconnect-confirmed" name="Confirmed" type="checkbox" value="true" class="form-check-input" required />
+                <label for="disconnect-confirmed" class="form-check-label">Confermo di scollegare il dispositivo WhatsApp</label>
+            </div>
+            <button type="submit" class="btn btn-outline-danger">Scollega dispositivo</button>
+        </form>
+    }
+    <h2 class="h4">Riapri l'evento</h2>
+    <p>I dati tornano modificabili. Il gruppo WhatsApp resta scollegato finché non lo riattivi dalla pagina WhatsApp e i messaggi annullati non ripartono.</p>
+    <form asp-action="Reopen" method="post">
+        <input type="hidden" name="EventId" value="@Model.Event.Id" />
+        <input type="hidden" name="Revision" value="@Model.Event.Revision" />
+        <div class="form-check mb-3">
+            <input id="reopen-confirmed" name="Confirmed" type="checkbox" value="true" class="form-check-input" required />
+            <label for="reopen-confirmed" class="form-check-label">Confermo la riapertura di @Model.Event.Name</label>
+        </div>
+        <button type="submit" class="btn btn-primary">Riapri evento</button>
+    </form>
+}
+</div>

@@ -245,7 +245,7 @@ public sealed class PollTests
         var messageId = Guid.NewGuid(); const string body = "Messaggio sintetico già inviato";
         var receipt = new ParticipationReceipt(ev.Id, person.Id, person.Id, "synthetic-upgrade-receipt", ParticipationStatus.NoResponse, ParticipationStatus.Confirmed, clock.Utc);
         var audit = new LocalAudit(ev.Id, person.Id, messageId, "Messages", "SentSimulated", clock.Utc);
-        db.AddRange(ev, person, new EventParticipant(ev.Id, person.Id), new EventOrganizer(ev.Id, person.Id), receipt, audit); await db.SaveChangesAsync();
+        await MigrationUpgradeTests.InsertLegacyEvent(db, ev); db.AddRange(person, new EventParticipant(ev.Id, person.Id), new EventOrganizer(ev.Id, person.Id), receipt, audit); await db.SaveChangesAsync();
         // Raw insert against the old column set: the current model cannot write a pre-upgrade schema.
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO OutboundMessages (Id, EventId, Revision, Body, Kind, Status, ScheduledAtUtc, SentAtUtc, SummaryFingerprint) VALUES ({messageId}, {ev.Id}, {3}, {body}, {0}, {2}, {clock.Utc}, {clock.Utc}, NULL)");
         db.ChangeTracker.Clear(); await db.Database.MigrateAsync();

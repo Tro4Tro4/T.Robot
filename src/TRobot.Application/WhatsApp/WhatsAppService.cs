@@ -99,15 +99,25 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
         }
         finally { DeviceGate.Release(); }
     }
-    public async Task DisconnectAsync(Guid actorId, Guid eventId, bool confirmed, CancellationToken ct = default)
+    public Task DisconnectAsync(Guid actorId, Guid eventId, bool confirmed, CancellationToken ct = default) =>
+        DisconnectCoreAsync(actorId, eventId, confirmed, false, ct);
+
+    /// <summary>From a closed event only: refuses when any event still uses the shared device.</summary>
+    public Task DisconnectUnusedAsync(Guid actorId, Guid eventId, bool confirmed, CancellationToken ct = default) =>
+        DisconnectCoreAsync(actorId, eventId, confirmed, true, ct);
+
+    private async Task DisconnectCoreAsync(Guid actorId, Guid eventId, bool confirmed, bool onlyUnused, CancellationToken ct)
     {
         await RequireAdmin(actorId, eventId, ct); Confirm(confirmed); await DeviceGate.WaitAsync(ct);
         try
         {
-            await operations.ChangeAsync(actorId, eventId, async token =>
+            await operations.ChangeEvenIfClosedAsync(actorId, eventId, async token =>
             {
                 await RequireAdmin(actorId, eventId, token);
                 var active = await identities.ActiveConnectionsAsync(token);
+                // Checked under the device gate: another event may have been activated since the page was read.
+                if (onlyUnused && (active.Count > 0 || await store.EventAsync(eventId, token) is not { IsClosed: true }))
+                    throw new LocalValidationException("Il dispositivo serve ancora ad altri eventi, oppure questo evento non è chiuso.");
                 var changed = false;
                 foreach (var connection in active)
                 {
@@ -178,7 +188,7 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
             catch
             {
                 // The gateway refused the set: keep this event disabled until recovery retries.
-                await operations.ChangeAsync(actorId, eventId, async token =>
+                await operations.ChangeEvenIfClosedAsync(actorId, eventId, async token =>
                 {
                     var connection = await store.FindAsync<WhatsAppConnection>(eventId, eventId, token);
                     if (connection is null || !connection.Enabled || connection.GroupId != groupId) return false;
@@ -207,7 +217,7 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
         try
         {
             await RequireAdmin(actorId, eventId, ct);
-            var changed = await operations.ChangeAsync(actorId, eventId, async token =>
+            var changed = await operations.ChangeEvenIfClosedAsync(actorId, eventId, async token =>
             {
                 await RequireAdmin(actorId, eventId, token);
                 var connection = await store.FindAsync<WhatsAppConnection>(eventId, eventId, token) ?? throw new LocalValidationException("Nessun collegamento WhatsApp per questo evento.");
@@ -427,7 +437,7 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
         // Sending visible and non-retriable; no background dispatcher picks it up.
         try
         {
-            return await operations.ChangeAsync(actorId, eventId, async token =>
+            return await operations.ChangeEvenIfClosedAsync(actorId, eventId, async token =>
             {
                 var message = await store.FindAsync<WhatsAppLiveMessage>(eventId, id, token) ?? throw new LocalAccessException();
                 if (message.Status != WhatsAppLiveMessageStatus.Sending) return message.Status;
@@ -436,6 +446,14 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
             }, CancellationToken.None);
         }
         catch (LocalAccessException) { return WhatsAppLiveMessageStatus.Sending; }
+    }
+
+    /// <summary>Serializes an operation with sends and group changes on the single shared device.</summary>
+    internal static async Task<T> ExclusiveDeviceAsync<T>(Func<Task<T>> action, CancellationToken ct)
+    {
+        await DeviceGate.WaitAsync(ct);
+        try { return await action(); }
+        finally { DeviceGate.Release(); }
     }
 
     private async Task RequireAdmin(Guid actorId, Guid eventId, CancellationToken ct)

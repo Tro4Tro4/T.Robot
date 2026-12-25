@@ -116,7 +116,7 @@ public sealed class AccommodationCostTests
         await db.GetService<IMigrator>().MigrateAsync(previous);
         Assert.Equal(0, await Scalar(connection, "SELECT COUNT(*) FROM sqlite_master WHERE name IN ('AccommodationRates','AccommodationPricingSettings')"));
         var person = new Person("Persona sintetica"); var ev = new Event("Evento sintetico", new(2026, 12, 30, 0, 0, 0, DateTimeKind.Utc), "Europe/Rome");
-        db.AddRange(person, ev); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
+        await MigrationUpgradeTests.InsertLegacyEvent(db, ev); db.Add(person); await db.SaveChangesAsync(); db.ChangeTracker.Clear();
 
         await db.GetService<IMigrator>().MigrateAsync();
         Assert.Equal(1, await db.Set<Event>().CountAsync()); Assert.Equal(1, await db.Set<Person>().CountAsync());
@@ -190,7 +190,7 @@ public sealed class AccommodationCostTests
         await connection.OpenAsync();
         await using var db = new TRobotDbContext(new DbContextOptionsBuilder<TRobotDbContext>().UseSqlite(connection).Options);
         await db.GetService<IMigrator>().MigrateAsync(previous);
-        var ev = new Event("Evento sintetico", new(2026, 12, 30, 0, 0, 0, DateTimeKind.Utc), "Europe/Rome"); db.Add(ev); await db.SaveChangesAsync();
+        var ev = new Event("Evento sintetico", new(2026, 12, 30, 0, 0, 0, DateTimeKind.Utc), "Europe/Rome"); await MigrationUpgradeTests.InsertLegacyEvent(db, ev); await db.SaveChangesAsync();
         await using (var command = connection.CreateCommand())
         {
             command.CommandText = "INSERT INTO \"AccommodationPricingSettings\" (\"Id\", \"EventId\", \"Revision\", \"ChildPercent\") VALUES ('" + ev.Id.ToString().ToUpperInvariant() + "', '" + ev.Id.ToString().ToUpperInvariant() + "', 2, 40)";

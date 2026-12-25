@@ -15,6 +15,7 @@ public sealed class LocalStore(TRobotDbContext db, TimeProvider clock) : ILocalS
     public Task<bool> CanManageAsync(Guid actorId, Guid eventId, CancellationToken ct) => db.EventOrganizers.AnyAsync(x =>
         x.PersonId == actorId && x.EventId == eventId && x.IsActive && db.Users.Any(u => u.PersonId == actorId && u.IsEnabled), ct);
     public Task<Event?> EventAsync(Guid eventId, CancellationToken ct) => db.Events.AsNoTracking().SingleOrDefaultAsync(x => x.Id == eventId, ct);
+    public Task<Event?> EventForUpdateAsync(Guid eventId, CancellationToken ct) => db.Events.SingleOrDefaultAsync(x => x.Id == eventId, ct);
     public async Task<IReadOnlyList<LocalPerson>> PeopleAsync(Guid eventId, CancellationToken ct) => await db.People.AsNoTracking()
         .Where(p => db.EventParticipants.Any(m => m.EventId == eventId && m.PersonId == p.Id)
             || db.EventOrganizers.Any(o => o.EventId == eventId && o.PersonId == p.Id && o.IsActive))

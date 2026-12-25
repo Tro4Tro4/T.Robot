@@ -21,7 +21,7 @@ public sealed record AccommodationCostOverview(Guid EventId, string EventName, I
 public sealed class AccommodationCostService(ILocalStore store, LocalOperations operations)
 {
     public Task<AccommodationCostOverview> OverviewAsync(Guid actorId, Guid eventId, CancellationToken ct = default) =>
-        operations.ChangeAsync(actorId, eventId, token => ComputeAsync(store, eventId, token), ct);
+        operations.ChangeEvenIfClosedAsync(actorId, eventId, token => ComputeAsync(store, eventId, token), ct);
 
     /// <summary>Calcolo condiviso con la risposta WhatsApp: nessuna autorizzazione, il chiamante l'ha gia' verificata.</summary>
     internal static async Task<AccommodationCostOverview> ComputeAsync(ILocalStore store, Guid eventId, CancellationToken token)

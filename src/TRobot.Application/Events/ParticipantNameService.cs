@@ -1,3 +1,4 @@
+using TRobot.Application.Local;
 using TRobot.Domain;
 
 namespace TRobot.Application.Events;
@@ -17,6 +18,7 @@ public sealed class ParticipantNameService(IEventManagementStore store, TimeProv
         string displayName, bool confirmedShared, CancellationToken ct = default) => store.InTransactionAsync(async token =>
     {
         var (person, eventIds) = await LoadAuthorizedAsync(actorId, eventId, personId, token);
+        if (await store.FindEventAsync(eventId, token) is { IsClosed: true }) throw new EventValidationException(LocalOperations.EventClosed);
         if (string.IsNullOrWhiteSpace(displayName) || displayName.Trim().Length > 150)
             throw new EventValidationException("Il nome deve contenere da 1 a 150 caratteri.");
         if (expectedRevision < 0 || person.Revision != expectedRevision)

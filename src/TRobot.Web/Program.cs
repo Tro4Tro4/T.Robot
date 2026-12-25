@@ -88,6 +88,7 @@ builder.Services.AddScoped<TRobot.Application.Attendance.ParticipationFeeService
 builder.Services.AddScoped<IEventManagementStore, EventManagementStore>();
 builder.Services.AddScoped<EventManagementService>();
 builder.Services.AddScoped<ParticipantNameService>();
+builder.Services.AddScoped<EventClosureService>();
 builder.Services.AddScoped<IEventHistoryStore, EventHistoryStore>();
 builder.Services.AddScoped<EventHistoryService>();
 builder.Services.AddScoped<ILocalStore, LocalStore>();

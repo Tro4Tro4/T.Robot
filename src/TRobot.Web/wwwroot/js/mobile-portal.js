@@ -76,3 +76,12 @@
         table.classList.add("mobile-cards-ready");
     });
 })();
+
+// Evento chiuso: il blocco vero e' nei servizi, qui si evita solo di compilare moduli che verrebbero rifiutati.
+(() => {
+    if (!document.querySelector('[data-event-closed="readonly"]')) return;
+    for (const form of document.querySelectorAll('main form[method="post"]')) {
+        if (form.closest('[data-closed-allowed]')) continue;
+        for (const button of form.querySelectorAll('button, input[type="submit"]')) button.disabled = true;
+    }
+})();

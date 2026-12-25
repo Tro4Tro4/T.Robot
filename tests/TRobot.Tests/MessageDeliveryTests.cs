@@ -281,7 +281,7 @@ public sealed class MessageDeliveryTests
         await using var connection = new SqliteConnection("Data Source=:memory:;Foreign Keys=True"); await connection.OpenAsync();
         await using var db = new TRobotDbContext(new DbContextOptionsBuilder<TRobotDbContext>().UseSqlite(connection).Options);
         await db.GetService<IMigrator>().MigrateAsync("20261108152657_AddAttendanceFamilyStatus");
-        var ev = new Event("Evento legacy sintetico", Noon); db.Add(ev); await db.SaveChangesAsync();
+        var ev = new Event("Evento legacy sintetico", Noon); await MigrationUpgradeTests.InsertLegacyEvent(db, ev); await db.SaveChangesAsync();
         var queued = Guid.NewGuid(); var sent = Guid.NewGuid();
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO OutboundMessages (Id, EventId, Revision, Body, Kind, Status, ScheduledAtUtc, SentAtUtc, SummaryFingerprint) VALUES ({queued}, {ev.Id}, {0}, {"Vecchia coda simulata"}, {0}, {1}, {Noon.AddDays(-3)}, NULL, NULL)");
         await db.Database.ExecuteSqlInterpolatedAsync($"INSERT INTO OutboundMessages (Id, EventId, Revision, Body, Kind, Status, ScheduledAtUtc, SentAtUtc, SummaryFingerprint) VALUES ({sent}, {ev.Id}, {2}, {"Vecchio invio simulato"}, {1}, {2}, {Noon.AddDays(-4)}, {Noon.AddDays(-4)}, NULL)");

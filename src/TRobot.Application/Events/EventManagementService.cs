@@ -1,3 +1,4 @@
+using TRobot.Application.Local;
 using TRobot.Domain;
 
 namespace TRobot.Application.Events;
@@ -55,8 +56,8 @@ public sealed class EventManagementService(IEventManagementStore store, TimeProv
         store.InTransactionAsync(async token =>
         {
             await AuthorizeAsync(actorId, eventId, token);
+            var ev = await RequireOpenAsync(eventId, token);
             var valid = Validate(input);
-            var ev = await store.FindEventAsync(eventId, token) ?? throw new EventAccessException();
             if (expectedRevision < 0 || ev.Revision != expectedRevision)
                 throw new EventConflictException("L'evento è stato modificato. Ricarica la pagina prima di riprovare.");
             var changed = ev.UpdateDetails(valid.Name, valid.StartsAtUtc, valid.TimeZoneId, valid.Location, valid.Program);
@@ -72,6 +73,7 @@ public sealed class EventManagementService(IEventManagementStore store, TimeProv
         bool enableSimulation, CancellationToken ct = default) => store.InTransactionAsync(async token =>
     {
         await AuthorizeAsync(actorId, eventId, token);
+        await RequireOpenAsync(eventId, token);
         if (operationId == Guid.Empty) throw new EventValidationException("Identificativo operazione non valido. Ricarica la pagina.");
         if (string.IsNullOrWhiteSpace(displayName) || displayName.Trim().Length > 150)
             throw new EventValidationException("Il nome deve contenere da 1 a 150 caratteri.");
@@ -98,6 +100,12 @@ public sealed class EventManagementService(IEventManagementStore store, TimeProv
     {
         if (actorId == Guid.Empty || eventId == Guid.Empty || !await store.IsOrganizerAsync(eventId, actorId, ct))
             throw new EventAccessException();
+    }
+
+    private async Task<Event> RequireOpenAsync(Guid eventId, CancellationToken ct)
+    {
+        var ev = await store.FindEventAsync(eventId, ct) ?? throw new EventAccessException();
+        return ev.IsClosed ? throw new EventValidationException(LocalOperations.EventClosed) : ev;
     }
 
     private static Event Validate(EventInput input)

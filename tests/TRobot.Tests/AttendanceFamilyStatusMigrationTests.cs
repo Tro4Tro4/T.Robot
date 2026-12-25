@@ -21,7 +21,7 @@ public sealed class AttendanceFamilyStatusMigrationTests
         var person = new Person("Partecipante sintetico upgrade");
         var participant = new EventParticipant(ev.Id, person.Id); participant.ChangeStatus(ParticipationStatus.Confirmed, DateTime.UtcNow);
         var stay = new AttendanceStay(ev.Id, person.Id); stay.Set(new(2030, 12, 30), 4);
-        db.AddRange(ev, person, participant, stay,
+        await MigrationUpgradeTests.InsertLegacyEvent(db, ev); db.AddRange(person, participant, stay,
             new AttendanceStayChange(ev.Id, person.Id, person.Id, person.Id, null, null, ParticipationStatus.NoResponse, new(2030, 12, 30), 4, DateTime.UtcNow),
             new WhatsAppIncomingReceipt(ev.Id, new string('b', 64), person.Id, person.Id, ParticipationStatus.NoResponse, ParticipationStatus.Confirmed, DateTime.UtcNow));
         await db.SaveChangesAsync();

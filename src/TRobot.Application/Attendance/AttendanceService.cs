@@ -1,3 +1,4 @@
+using TRobot.Application.Local;
 using TRobot.Domain;
 
 namespace TRobot.Application.Attendance;
@@ -24,6 +25,7 @@ public sealed class AttendanceService(IAttendanceStore store, TimeProvider clock
         {
             // Riconvalida i permessi nella stessa transazione che effettua la scrittura.
             await AuthorizeAsync(actorId, message.EventId, token);
+            if (await store.IsEventClosedAsync(message.EventId, token)) throw new AttendanceValidationException(LocalOperations.EventClosed);
             var participant = await store.FindParticipantAsync(message.EventId, sender, token)
                 ?? throw new AttendanceValidationException("Il mittente non è un partecipante abilitato per questo evento.");
             var previous = await store.FindReceiptAsync(message.EventId, messageId, token);

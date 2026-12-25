@@ -21,7 +21,7 @@ public sealed class AttendanceQuestionsMigrationTests
         await db.GetService<IMigrator>().MigrateAsync(PreviousMigration);
 
         var ev = new Event("Evento sintetico", Now);
-        db.Add(ev);
+        await MigrationUpgradeTests.InsertLegacyEvent(db, ev);
         await db.SaveChangesAsync();
         var deadline = Now.AddDays(10);
         await db.Database.ExecuteSqlInterpolatedAsync($"""

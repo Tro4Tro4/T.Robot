@@ -1,4 +1,5 @@
 using System.Globalization;
+using TRobot.Application.Local;
 using TRobot.Domain;
 
 namespace TRobot.Application.Attendance;
@@ -32,6 +33,7 @@ public sealed class OrganizerAttendanceService(IAttendanceStore store, TimeProvi
         store.InTransactionAsync(async token =>
         {
             await AuthorizeAsync(actorId, command.EventId, token);
+            if (await store.IsEventClosedAsync(command.EventId, token)) throw new AttendanceValidationException(LocalOperations.EventClosed);
             if (!command.Confirmed) throw new AttendanceValidationException("Conferma esplicitamente la registrazione della presenza per questa persona.");
             if (command.PersonId == Guid.Empty || command.OperationId == Guid.Empty)
                 throw new AttendanceValidationException("Partecipante o identificativo operazione non valido.");

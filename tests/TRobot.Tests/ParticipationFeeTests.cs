@@ -148,7 +148,7 @@ public sealed class ParticipationFeeTests
         Assert.Equal(0, await Scalar(connection, "SELECT COUNT(*) FROM sqlite_master WHERE name = 'ParticipationFeeSettings'"));
         var ev = new Event("Evento sintetico", new(2026, 12, 19, 0, 0, 0, DateTimeKind.Utc), "Europe/Rome");
         var question = new AttendanceQuestion(ev.Id, "Come sali?", 0);
-        db.AddRange(ev, question);
+        await MigrationUpgradeTests.InsertLegacyEvent(db, ev); db.Add(question);
         await db.SaveChangesAsync(); db.ChangeTracker.Clear();
         // Risposta precedente alla migrazione: la colonna del supplemento non esiste ancora.
         await using (var command = connection.CreateCommand())

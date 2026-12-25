@@ -20,7 +20,7 @@ public sealed class MealPreferenceMigrationTests
         var person = new Person("Partecipante sintetico upgrade");
         var session = new MealProposalSession(ev.Id, person.Id);
         session.Start(person.Id, "synthetic-upgrade@g.us", 1, new string('a', 64), DateTime.UtcNow);
-        db.AddRange(ev, person, new EventParticipant(ev.Id, person.Id), new EventOrganizer(ev.Id, person.Id), session,
+        await MigrationUpgradeTests.InsertLegacyEvent(db, ev); db.AddRange(person, new EventParticipant(ev.Id, person.Id), new EventOrganizer(ev.Id, person.Id), session,
             new MealProposal(ev.Id, person.Id, new(2030, 12, 31), MealKind.Dinner, "Piatto conservato", true, DateTime.UtcNow),
             new OrganizerUser { Id = Guid.NewGuid(), PersonId = person.Id, UserName = "synthetic-upgrade",
                 PasswordHash = "synthetic-hash", SecurityStamp = "synthetic-stamp", IsEnabled = true });

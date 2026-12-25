@@ -19,7 +19,7 @@ public sealed record ParticipationFeeOverview(Guid EventId, string EventName, bo
 public sealed class ParticipationFeeService(ILocalStore store, LocalOperations operations)
 {
     public Task<ParticipationFeeOverview> OverviewAsync(Guid actorId, Guid eventId, CancellationToken ct = default) =>
-        operations.ChangeAsync(actorId, eventId, token => ComputeAsync(store, eventId, token), ct);
+        operations.ChangeEvenIfClosedAsync(actorId, eventId, token => ComputeAsync(store, eventId, token), ct);
 
     /// <summary>Calcolo senza autorizzazione: il chiamante l'ha gia' verificata (pagina e comando privato).</summary>
     internal static async Task<ParticipationFeeOverview> ComputeAsync(ILocalStore store, Guid eventId, CancellationToken ct)

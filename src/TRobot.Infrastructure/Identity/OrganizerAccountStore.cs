@@ -23,11 +23,11 @@ public sealed class OrganizerAccountStore(TRobotDbContext db, UserManager<Organi
                                  join ev in db.Events.AsNoTracking() on organizer.EventId equals ev.Id
                                  where organizer.IsActive
                                  orderby ev.StartsAtUtc
-                                 select new { organizer.PersonId, ev.Id, ev.Name }).ToListAsync(ct);
+                                 select new { organizer.PersonId, ev.Id, ev.Name, ev.ClosedAtUtc }).ToListAsync(ct);
         var accounts = rows.Select(row => new AccountSummary(row.PersonId, row.UserName!, row.DisplayName,
             row.IsSystemAdministrator, row.IsEnabled, assignments.Where(x => x.PersonId == row.PersonId)
-                .Select(x => new EventOption(x.Id, x.Name)).ToList())).ToList();
-        var events = await db.Events.OrderBy(x => x.StartsAtUtc).Select(x => new EventOption(x.Id, x.Name)).ToListAsync(ct);
+                .Select(x => new EventOption(x.Id, x.Name, x.ClosedAtUtc != null)).ToList())).ToList();
+        var events = await db.Events.OrderBy(x => x.StartsAtUtc).Select(x => new EventOption(x.Id, x.Name, x.ClosedAtUtc != null)).ToListAsync(ct);
         return new(accounts, events);
     }
 

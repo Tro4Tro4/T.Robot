@@ -14,6 +14,7 @@ public interface ILocalStore
 {
     Task<bool> CanManageAsync(Guid actorId, Guid eventId, CancellationToken ct);
     Task<Event?> EventAsync(Guid eventId, CancellationToken ct);
+    Task<Event?> EventForUpdateAsync(Guid eventId, CancellationToken ct);
     Task<IReadOnlyList<LocalPerson>> PeopleAsync(Guid eventId, CancellationToken ct);
     Task<IReadOnlyList<LocalPerson>> ParticipantsAsync(Guid eventId, CancellationToken ct);
     Task<IReadOnlyList<LocalParticipation>> ParticipationsAsync(Guid eventId, CancellationToken ct);
@@ -35,7 +36,18 @@ public sealed class LocalOperations(ILocalStore store, TimeProvider clock)
     public async Task<IReadOnlyList<T>> ReadAsync<T>(Guid actorId, Guid eventId, CancellationToken ct = default) where T : class, ILocalRecord
     { await AuthorizeAsync(actorId, eventId, ct); return await store.ListAsync<T>(eventId, ct); }
 
+    public const string EventClosed = "Evento chiuso: i dati sono in sola consultazione. Un amministratore può riaprirlo dalla pagina Chiusura evento.";
+
+    /// <summary>Default for every module: a closed event refuses changes, checked in the same transaction.</summary>
     public Task<T> ChangeAsync<T>(Guid actorId, Guid eventId, Func<CancellationToken, Task<T>> action, CancellationToken ct = default) =>
+        ChangeEvenIfClosedAsync(actorId, eventId, async token =>
+        {
+            if (await store.EventAsync(eventId, token) is { IsClosed: true }) throw new LocalValidationException(EventClosed);
+            return await action(token);
+        }, ct);
+
+    /// <summary>Explicit exceptions only: consistent reads, accounting, closure and WhatsApp shutdown or outcomes.</summary>
+    public Task<T> ChangeEvenIfClosedAsync<T>(Guid actorId, Guid eventId, Func<CancellationToken, Task<T>> action, CancellationToken ct = default) =>
         store.TransactionAsync(async token =>
         {
             await AuthorizeAsync(actorId, eventId, token);
