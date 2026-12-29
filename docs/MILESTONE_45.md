@@ -25,4 +25,4 @@ Pubblicazione del menu su WhatsApp, incarichi e lista della spesa.
 
 ## Stato
 
-Sviluppo locale, non rilasciata. Il 26 dicembre 2026: 802 test .NET, eseguiti in blocchi separati; un test storico di migrazione (`ClosureUpgradeKeepsExistingEventsOpen`) falliva perché contava le tabelle sull'ultima migrazione, è stato fissato alla propria e ripetuto con esito positivo. Modello EF allineato, revisione indipendente APPROVED. Il rilascio su Google richiede una richiesta esplicita, backup e prova della migrazione su copia.
+Rilasciata su Google il 29 dicembre 2026 con M46 (vedi `docs/MILESTONE_46.md`). Il 26 dicembre 2026: 802 test .NET, eseguiti in blocchi separati; un test storico di migrazione (`ClosureUpgradeKeepsExistingEventsOpen`) falliva perché contava le tabelle sull'ultima migrazione, è stato fissato alla propria e ripetuto con esito positivo. Modello EF allineato, revisione indipendente APPROVED.

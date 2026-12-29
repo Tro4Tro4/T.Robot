@@ -146,6 +146,14 @@ La prova di quella migrazione su copia sintetica era comunque positiva: storia a
 - Bersaglio di rollback: Web `camere-20261225-x64`, gateway `presenze-costi-20261211-x64`.
 - I prossimi rilasci devono partire da questa branch o da una `main` che la contenga: il vecchio `release.py` non sospende il watchdog.
 
+### Stato dopo il rilascio M45 e M46 (29 dicembre 2026)
+
+- Web attivo: `menu-pasti-20261229-x64` (commit `4f323fe`, branch `correzione/gateway-sempre-attivo`). Gateway invariato: `bender-m42-20261225-x64`.
+- DB a `20261226085346_MealPlan`, 63 tabelle. Migrazione solo additiva, nessun `--allow-changes`; prova su copia e righe preesistenti conservate.
+- `activate`, `verify` e `smoke.py` positivi, `restarts` a zero.
+- Bersaglio di rollback: Web `energia-adulti-20261225-x64`.
+- In `/var/lib/trobot` resta `diag-rehearsal.db`, una copia di prova precedente a questo rilascio: non rimossa, da valutare.
+
 ### Accesso dalla macchina di sviluppo
 
 Configurati il 10 dicembre 2026: Cloud SDK 595.0.0 installato con winget (`%LOCALAPPDATA%\Google\Cloud SDK`), login con l'account del progetto, chiave `~/.ssh/google_compute_engine` generata da `gcloud compute ssh` e registrata nei metadati, utente SSH `andre` con `sudo -n`. `.local/gcp/host.json` (non versionato) contiene host, utente, chiave e `known_hosts`; la chiave host ED25519 e stata confrontata con `ssh-keyscan` e coincide con la fingerprint documentata.
