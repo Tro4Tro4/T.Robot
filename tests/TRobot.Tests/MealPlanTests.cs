@@ -98,8 +98,46 @@ public sealed class MealPlanTests
         Assert.Contains("Dati modificati", await Post("Remove", new() { ["Id"] = id, ["Revision"] = "0" }));
         Assert.Contains("Il menu è vuoto", await Post("Remove", new() { ["Id"] = id, ["Revision"] = "1" }));
         Assert.Contains("disponibile a cucinare", await Post("Add", new() { ["Id"] = Guid.NewGuid().ToString(), ["ProposalId"] = proposal.Id.ToString(), ["Day"] = $"{day:yyyy-MM-dd}", ["Meal"] = "Dinner" }));
+        var dish = (await db.Set<MealPlanItem>().AsNoTracking().SingleAsync(x => !x.IsRemoved)).Id.ToString();
+        Assert.Contains("Persone assegnate al piatto", await Post("Assign", new() { ["Id"] = dish, ["PersonIds"] = proposal.PersonId.ToString(), ["Task"] = "<i>cucina</i>" }));
+        html = await client.GetStringAsync(url); Assert.Contains("&lt;i&gt;cucina&lt;/i&gt;", html); Assert.DoesNotContain("<i>cucina</i>", html);
+        Assert.Contains("Nessuna persona assegnata", await Post("Unassign", new() { ["Id"] = dish, ["PersonIds"] = proposal.PersonId.ToString() }));
+        Assert.Contains("Scegli almeno una persona", await Post("Assign", new() { ["Id"] = dish }));
         Assert.Equal(proposal.Id, (await db.Set<MealPlanItem>().AsNoTracking().SingleAsync(x => !x.IsRemoved)).ProposalId);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync("/Menu?eventId=" + factory.EventId)).StatusCode);
+    }
+
+    [Fact]
+    public async Task SeveralPeopleWorkOnOneDishWithTasksWarningsAndSafeRemoval()
+    {
+        await using var factory = new WebFlowTests.LocalWebFactory(); using var scope = factory.Services.CreateScope();
+        var (service, db, day, proposal) = await Seed(factory, scope); var (actor, ev) = (factory.OrganizerPersonId, factory.EventId);
+        var other = new Person("Persona incerta"); var outsider = new Person("Persona esterna");
+        db.AddRange(other, outsider, new EventParticipant(ev, other.Id)); await db.SaveChangesAsync();
+        var id = Guid.NewGuid(); await service.AddAsync(actor, ev, id, proposal.Id, day, MealKind.Dinner, null);
+        Guid[] both = [proposal.PersonId, other.Id];
+        Assert.True(await service.AssignAsync(actor, ev, id, both, " cucina ")); Assert.False(await service.AssignAsync(actor, ev, id, both, "cucina"));
+        var people = Assert.Single((await service.ReadAsync(actor, ev)).Items).Assignees; Assert.Equal(2, people.Count); Assert.All(people, x => Assert.Equal("cucina", x.Task));
+        Assert.Null(people.Single(x => x.PersonId == proposal.PersonId).Warning); Assert.Equal("presenza non confermata", people.Single(x => x.PersonId == other.Id).Warning);
+
+        // An empty task keeps what the people were already doing.
+        Assert.False(await service.AssignAsync(actor, ev, id, both, null));
+
+        // Moving the dish keeps its people and points out who is away.
+        await service.UpdateAsync(actor, ev, id, 0, day.AddDays(1), MealKind.Lunch, "Lasagne");
+        Assert.Equal("non è presente quel giorno", Assert.Single((await service.ReadAsync(actor, ev)).Items).Assignees.Single(x => x.PersonId == proposal.PersonId).Warning);
+        Assert.True(await service.UnassignAsync(actor, ev, id, other.Id)); Assert.False(await service.UnassignAsync(actor, ev, id, other.Id));
+        Assert.True(await service.AssignAsync(actor, ev, id, [other.Id], null)); Assert.Equal(2, await db.Set<MealPlanAssignment>().CountAsync());
+
+        await Assert.ThrowsAsync<LocalValidationException>(() => service.AssignAsync(actor, ev, id, [], null));
+        await Assert.ThrowsAsync<LocalValidationException>(() => service.AssignAsync(actor, ev, id, [outsider.Id], null));
+        await Assert.ThrowsAsync<LocalValidationException>(() => service.AssignAsync(actor, ev, id, both, new string('x', 81)));
+        await Assert.ThrowsAsync<LocalValidationException>(() => service.AssignAsync(actor, ev, id, both, "due\nrighe"));
+        await Assert.ThrowsAsync<LocalAccessException>(() => service.AssignAsync(other.Id, ev, id, both, null));
+        await Assert.ThrowsAsync<LocalAccessException>(() => service.AssignAsync(actor, ev, Guid.NewGuid(), both, null));
+        db.ChangeTracker.Clear(); await service.RemoveAsync(actor, ev, id, 1);
+        await Assert.ThrowsAsync<LocalConflictException>(() => service.AssignAsync(actor, ev, id, both, null));
+        Assert.Equal(3, await db.Set<LocalAudit>().CountAsync(x => x.Action == "DishAssigned" || x.Action == "DishUnassigned"));
     }
 
     private static string Token(string html) => WebUtility.HtmlDecode(Regex.Match(html, "name=\"__RequestVerificationToken\"[^>]*value=\"([^\"]+)\"").Groups[1].Value);

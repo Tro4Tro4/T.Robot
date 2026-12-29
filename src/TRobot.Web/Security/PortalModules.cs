@@ -4,7 +4,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 
 namespace TRobot.Web.Security;
 
-public enum PortalModule { Tasks, Menu, Polls, Games, Messages, Simulator }
+public enum PortalModule { Tasks, Menu, Polls, Games, Messages, Simulator, Voting }
 
 // Portal availability only: Application services, the gateway and WhatsApp commands are independent.
 public sealed class PortalModules
@@ -66,6 +66,7 @@ public sealed class PortalModules
             "POLLS" => PortalModule.Polls,
             "GAMES" => PortalModule.Games,
             "MESSAGES" => PortalModule.Messages,
+            "MEALVOTING" => PortalModule.Voting,
             _ => null
         };
     }

@@ -45,7 +45,7 @@ public sealed partial class WhatsAppService
     /// <summary>Frasi per !menu usato male.</summary>
     public static readonly IReadOnlyList<string> MenuMisuseTexts =
     [
-        "🍝 Pagina inesistente. L'ho rubata io? Dimostralo.",
+        "🍝 Giorno inesistente. L'ho rubato io? Dimostralo.",
         "🧑‍🍳 Hai bruciato un comando. Non oso immaginare la cucina.",
         "🍽️ Oggi serviamo errori, cotti da te a puntino.",
         "🥫 Persino una scatoletta ha istruzioni più chiare delle tue.",

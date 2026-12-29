@@ -12,4 +12,6 @@ public sealed class MealPlanInput
     public DateOnly? Day { get; set; }
     public MealKind? Meal { get; set; }
     public string? DishName { get; set; }
+    public List<Guid> PersonIds { get; set; } = [];
+    public string? Task { get; set; }
 }

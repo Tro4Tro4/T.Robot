@@ -62,7 +62,7 @@ def main():
               'lodging': '/Lodging?eventId=' + event, 'accounting': '/Accounting?eventId=' + event,
               'messages': '/Messages?eventId=' + event, 'whatsapp': '/WhatsApp?eventId=' + event,
               'history': '/History?eventId=' + event, 'mealproposals': '/MealProposals?eventId=' + event,
-              'mealvoting': '/MealVoting?eventId=' + event, 'mealplan': '/MealPlan?eventId=' + event}
+              'mealplan': '/MealPlan?eventId=' + event}
     for name, route in routes.items():
         status, headers, _ = call(route)
         assert status == 200, name
@@ -76,9 +76,9 @@ def main():
     report['assets_match_sources'] = True
 
     report['suspended_get_post_404'] = 0
-    for controller in ('Tasks', 'Menu', 'Polls', 'Games'):
+    for controller in ('Tasks', 'Menu', 'Polls', 'Games', 'MealVoting'):
         assert call('/' + controller + '?eventId=' + event)[0] == 404, controller
-        action = 'Save' if controller in ('Tasks', 'Polls') else 'Create'
+        action = {'Tasks': 'Save', 'Polls': 'Save', 'MealVoting': 'Start'}.get(controller, 'Create')
         assert call('/' + controller + '/' + action, {'EventId': event})[0] == 404, controller
         report['suspended_get_post_404'] += 2
     report['csrf_rejected'] = 0

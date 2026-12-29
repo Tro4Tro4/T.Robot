@@ -10,6 +10,7 @@ public static class LocalHistoryLabels
         "CycleStarted" => "Raccolta pasti avviata", "CollectionClosed" => "Raccolta pasti chiusa", "EntryPrepared" => "Piatto preparato per il voto",
         "ProposedFromPortal" => "Proposta inserita dal portale", "PreferencesSavedFromPortal" => "Preferenze inserite dal portale", "StaySavedFromPortal" => "Soggiorno registrato dal portale",
         "DishAdded" => "Piatto aggiunto al menu", "DishUpdated" => "Piatto del menu modificato", "DishRemoved" => "Piatto tolto dal menu",
+        "DishAssigned" => "Persone assegnate a un piatto", "DishUnassigned" => "Persona tolta da un piatto",
         "VotingOpened" => "Votazione pasti aperta", "VotingClosed" => "Votazione pasti chiusa", "PreferencesConfirmed" => "Preferenze pasti confermate",
         "Created" => "Creato", "Updated" => "Modificato", "MemberAdded" => "Membro aggiunto", "MemberUpdated" => "Appartenenza modificata", "MemberRemoved" => "Appartenenza rimossa",
         "DraftCreated" => "Bozza creata", "DraftEdited" => "Bozza modificata", "Cancelled" => "Annullato", "Queued" => "Accodato", "PublicationQueued" => "Pubblicazione accodata",

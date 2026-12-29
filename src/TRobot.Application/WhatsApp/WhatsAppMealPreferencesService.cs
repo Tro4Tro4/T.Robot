@@ -35,7 +35,11 @@ public sealed partial class WhatsAppService
         var voting = new MealVotingService(store, operations, clock);
         var page = await voting.ReadAsync(actor, connection.EventId, ct);
         var cycle = page.CurrentCycle;
-        if (cycle is null || cycle.State is MealVotingState.Collection or MealVotingState.Preparation)
+        if (cycle is null)
+        {
+            session?.Close(); return Reply("👑 I piatti non si votano più: decidono gli organizzatori. La democrazia era sopravvalutata.\nScrivi !menu nel gruppo per vedere cosa si mangia, o !proponi per suggerire un piatto.");
+        }
+        if (cycle.State is MealVotingState.Collection or MealVotingState.Preparation)
         {
             session?.Close(); return Reply("⏳ Le preferenze non sono ancora aperte. Gli organizzatori stanno preparando l'elenco, con la velocità tipica degli umani.");
         }

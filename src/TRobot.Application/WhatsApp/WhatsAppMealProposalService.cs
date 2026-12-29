@@ -97,7 +97,7 @@ public sealed partial class WhatsAppService
             if ((!input.IsPrivate || valid) && cycles.Any() && cycles.All(x => x.State != MealVotingState.Collection))
             {
                 session?.Close(); store.Add(receipt); await store.SaveAsync(token);
-                return new(true, ReplyText: "🔒 La raccolta delle proposte è chiusa. I fornelli ringraziano. Scrivi !preferenze nel gruppo per consultare la votazione.",
+                return new(true, ReplyText: "🔒 La raccolta delle proposte è chiusa. I fornelli ringraziano. Scrivi !menu nel gruppo per vedere i piatti decisi.",
                     ReplyOperationId: receipt.Id, ReplyPrivately: true);
             }
             // After a saved dish the dialogue waits for another one: it must never look like an unfinished proposal.

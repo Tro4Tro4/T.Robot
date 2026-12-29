@@ -7,9 +7,8 @@
 }
 <h1>Proposte pasti · @Model.EventName</h1>
 <partial name="_EventNavigation" model="Model.EventId" />
-<p class="d-flex flex-wrap gap-2"><a class="btn btn-primary" asp-controller="MealPlan" asp-action="Index" asp-route-eventId="@Model.EventId">Definisci il menu</a>
-<a class="btn btn-outline-primary" asp-controller="MealVoting" asp-action="Index" asp-route-eventId="@Model.EventId">Prepara elenco e gestisci preferenze</a></p>
-<p>Raccogliete le idee prima di decidere il menu. La disponibilità a cucinare è una proposta personale; gli incarichi e la lista della spesa verranno definiti dopo la scelta comune.</p>
+<p class="d-flex flex-wrap gap-2"><a class="btn btn-primary" asp-controller="MealPlan" asp-action="Index" asp-route-eventId="@Model.EventId">Definisci il menu</a></p>
+<p>Qui arrivano le idee dei partecipanti. La disponibilità a cucinare è una proposta personale: piatti e persone si decidono nel menu dei pasti.</p>
 <section class="card card-body mb-4" aria-labelledby="proposals-help">
     <h2 id="proposals-help" class="h4">Come proporre un piatto</h2>
     <p>Scrivi <code>!proponi</code> nel gruppo WhatsApp dell'evento. Il bot prosegue in privato con giorno, pasto, piatto e disponibilità a cucinare. La proposta compare qui dopo <code>!conferma</code>.</p>

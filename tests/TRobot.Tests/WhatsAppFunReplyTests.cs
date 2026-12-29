@@ -148,7 +148,7 @@ public sealed partial class WhatsAppIntegrationTests
         AssertPhraseOnlyFrom(WhatsAppService.TodoMisuseTexts, todo.ReplyText!);
         clock.Utc = Now.AddMinutes(10);
         var menu = await service.IncomingAsync(At(Incoming("!menu abc", "menu-bad"), clock));
-        Assert.Equal(WhatsAppService.MenuMisuseTexts[ExpectedFunIndex("menu-bad")] + "\n\nℹ️ Sintassi:\n!menu [pagina]\nIndica una pagina intera da 1 a 100000.", menu.ReplyText);
+        Assert.Equal(WhatsAppService.MenuMisuseTexts[ExpectedFunIndex("menu-bad")] + "\n\nℹ️ Sintassi:\n!menu oppure !menu gg/mm [pagina]\nIndica un giorno valido, per esempio !menu 31/12.", menu.ReplyText);
         AssertPhraseOnlyFrom(WhatsAppService.MenuMisuseTexts, menu.ReplyText!);
         clock.Utc = Now.AddMinutes(15);
         var help = await service.IncomingAsync(At(Incoming("!aiuto inesistente", "help-bad"), clock));

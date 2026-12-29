@@ -341,8 +341,8 @@ public sealed partial class WhatsAppIntegrationTests
         Assert.True((await service.IncomingAsync(Incoming("!conferma", "late-4") with { IsPrivate = true })).Duplicate);
         Assert.False((await service.IncomingAsync(Incoming("!conferma", "late-again") with { IsPrivate = true })).Handled);
         db.ChangeTracker.Clear(); Assert.Equal(MealProposalStep.Day, (await db.Set<MealProposalSession>().SingleAsync()).Step);
-        // Le preferenze non ancora aperte non interrompono l'attesa.
-        Assert.Contains("non sono ancora aperte", (await service.IncomingAsync(Incoming("!preferenze", "late-preferences"))).ReplyText);
+        // Il voto sospeso non interrompe l'attesa.
+        Assert.Contains("non si votano più", (await service.IncomingAsync(Incoming("!preferenze", "late-preferences"))).ReplyText);
         var next = await service.IncomingAsync(Incoming("30/12", "late-day") with { IsPrivate = true, TimestampUnixSeconds = new DateTimeOffset(clock.Utc).ToUnixTimeSeconds() });
         Assert.Contains("Per quale pasto", next.ReplyText); Assert.Equal(1, await db.Set<MealProposal>().CountAsync());
     }

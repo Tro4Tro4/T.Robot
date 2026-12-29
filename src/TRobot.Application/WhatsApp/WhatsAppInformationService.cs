@@ -61,9 +61,10 @@ public sealed partial class WhatsAppService
         finally { DeviceGate.Release(); }
     }
 
-    private async Task<string> InformationReplyAsync(WhatsAppConnection connection, string[] parts, CancellationToken ct)
+    private async Task<string> InformationReplyAsync(WhatsAppConnection connection, string[] parts, string messageHash, CancellationToken ct)
     {
         var command = parts[0].ToLowerInvariant();
+        if (command == "!menu") return await MealMenuReplyAsync(connection, parts, messageHash, ct);
         if (command == "!aiuto") return await HelpReplyAsync(connection, parts, ct);
         if (command == "!riepilogo" && parts.Length > 1 && parts[1].Contains('/'))
         {
@@ -81,7 +82,7 @@ public sealed partial class WhatsAppService
         try { page = SimulationReplies.ListPage(parts); }
         catch (LocalValidationException) { return $"ℹ️ Sintassi:\n{command} [pagina]\nIndica una pagina intera da 1 a 100000."; }
         if (command == "!riepilogo") return await AttendanceSummaryReplyAsync(connection.EventId, page, ct);
-        var kind = command == "!menu" ? WhatsAppListKind.Menu : WhatsAppListKind.Todo;
+        const WhatsAppListKind kind = WhatsAppListKind.Todo;
         var pages = await ListPagesAsync(connection.EventId, kind, ct);
         if (!await IsApprovedAsync(connection, kind, ListFingerprint(connection, kind, pages), ct)) return UnapprovedList;
         return page <= pages.Count ? pages[page - 1] : $"ℹ️ Pagina inesistente. Come la tua mira.\n{PagesAvailable(pages.Count)} Riparti da:\n{command} 1";

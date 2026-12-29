@@ -24,15 +24,12 @@ public sealed partial class WhatsAppIntegrationTests
         var index = await Help(service, "!aiuto", "h1");
         Assert.Contains("!aiuto presenza", index); Assert.Contains("!aiuto riepilogo", index); Assert.Contains("!aiuto pasti", index);
         Assert.DoesNotContain("elenchi", index); Assert.DoesNotContain("Termine adesioni", index);
+        // Il vecchio elenco del menu, anche approvato, non attiva più nessuna voce.
         db.Add(new MenuItem(Guid.NewGuid(), f.EventId, "Voce sintetica", MenuCategory.Food, 2, "porzioni")); await db.SaveChangesAsync();
-        Assert.DoesNotContain("elenchi", await Help(service, "!aiuto", "h2"));
         await ApproveKind(service, f, WhatsAppListKind.Menu);
-        Assert.Contains("!aiuto elenchi", await Help(service, "!aiuto", "h3"));
-        var menuOnly = await Help(service, "!aiuto elenchi", "h4");
-        Assert.Contains("!menu [pagina]", menuOnly); Assert.Contains("!porto <rif>", menuOnly); Assert.Contains("!conferma", menuOnly);
-        Assert.DoesNotContain("!todo", menuOnly); Assert.DoesNotContain("!prendo", menuOnly); Assert.DoesNotContain("!fatto", menuOnly);
-        var menu = await db.Set<MenuItem>().SingleAsync(); menu.Update("Voce cambiata", menu.Category, 2, menu.Unit, null, menu.Availability, null); await db.SaveChangesAsync();
-        Assert.DoesNotContain("elenchi", await Help(service, "!aiuto", "h5"));
+        Assert.DoesNotContain("elenchi", await Help(service, "!aiuto", "h2"));
+        var meals = await Help(service, "!aiuto menu", "h4");
+        Assert.Contains("!menu gg/mm", meals); Assert.DoesNotContain("!porto", meals); Assert.DoesNotContain("!preferenze", meals);
         Assert.Contains("non trovata", await Help(service, "!aiuto elenchi", "h6"));
         db.Add(new OrganizationTask(f.EventId, "Attività sintetica", null, TaskPriority.Normal, person, null)); await db.SaveChangesAsync();
         await ApproveKind(service, f, WhatsAppListKind.Todo);
@@ -63,7 +60,7 @@ public sealed partial class WhatsAppIntegrationTests
         await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
         var service = Service(p, new FakeGateway(), new Clock()); await Activate(p, f, service);
         var i = 0;
-        foreach (var text in new[] { "!aiuto boh", "!aiuto elenchi", "!aiuto menu", "!aiuto todo", "!aiuto presenza extra", "!aiuto pasti 2" })
+        foreach (var text in new[] { "!aiuto boh", "!aiuto elenchi", "!aiuto porto", "!aiuto todo", "!aiuto presenza extra", "!aiuto pasti 2" })
         {
             var reply = await Help(service, text, "n" + i++);
             Assert.StartsWith("🤖 Voce non trovata o non attiva.", reply); Assert.Contains("!aiuto presenza", reply);
@@ -92,7 +89,7 @@ public sealed partial class WhatsAppIntegrationTests
         var service = Service(p, new FakeGateway(), new Clock()); await Activate(p, f, service); var db = p.GetRequiredService<TRobotDbContext>();
         const string notYet = "sarà disponibile quando gli organizzatori apriranno il voto";
         var none = await Help(service, "!aiuto pasti", "m1");
-        Assert.Contains("!proponi\nTi scrivo in privato", none); Assert.Contains(notYet, none); Assert.DoesNotContain("chiusa", none);
+        Assert.Contains("!proponi\nTi scrivo in privato", none); Assert.DoesNotContain("!preferenze", none); Assert.Contains("!menu\n", none); Assert.DoesNotContain("chiusa", none);
         db.Add(new MealVotingCycle(f.EventId, Guid.NewGuid(), Now)); await db.SaveChangesAsync();
         var collection = await Help(service, "!aiuto pasti", "m2");
         Assert.Contains("!proponi\nTi scrivo in privato", collection); Assert.Contains(notYet, collection);

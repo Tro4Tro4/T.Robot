@@ -32,15 +32,24 @@ public sealed class MealPlanController(MealPlanService service) : LocalControlle
     public Task<IActionResult> Remove(MealPlanInput input, CancellationToken ct) => Save(input, "Piatto tolto dal menu.", () =>
         service.RemoveAsync(ActorId, input.EventId, input.Id, input.Revision, ct));
 
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> Assign(MealPlanInput input, CancellationToken ct) => Save(input, "Persone assegnate al piatto.", () =>
+        service.AssignAsync(ActorId, input.EventId, input.Id, input.PersonIds, input.Task, ct), "dish-card-" + input.Id);
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> Unassign(MealPlanInput input, CancellationToken ct) => Save(input, "Persona tolta dal piatto.", () =>
+        service.UnassignAsync(ActorId, input.EventId, input.Id, input.PersonIds is [var person] ? person : throw new LocalValidationException("Scegli una persona."), ct),
+        "dish-card-" + input.Id);
+
     private static (DateOnly Day, MealKind Meal) Slot(MealPlanInput input) => input is { Day: { } day, Meal: { } meal }
         ? (day, meal) : throw new LocalValidationException("Scegli giorno e pasto.");
 
-    private Task<IActionResult> Save(MealPlanInput input, string done, Func<Task> action) => ExecuteAsync(async () =>
+    private Task<IActionResult> Save(MealPlanInput input, string done, Func<Task> action, string? fragment = null) => ExecuteAsync(async () =>
     {
         if (!ModelState.IsValid) return BadRequest("Controlla i campi e ricarica la pagina.");
         try { await action(); TempData["MealPlanDone"] = done; }
         catch (LocalValidationException ex) { TempData["MealPlanError"] = ex.Message; }
         catch (LocalConflictException ex) { TempData["MealPlanError"] = ex.Message; }
-        return RedirectToAction(nameof(Index), new { input.EventId });
+        return RedirectToAction(nameof(Index), null, new { input.EventId }, fragment);
     });
 }

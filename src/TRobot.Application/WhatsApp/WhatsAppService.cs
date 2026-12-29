@@ -353,7 +353,7 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
                     ? (Reply: await CostReplyAsync(connection, participant, parts, token), Success: false)
                     : operational
                     ? await OperationalReplyAsync(connection, participant, parts, now, token)
-                    : (Reply: (string?)await InformationReplyAsync(connection, parts, token), Success: false);
+                    : (Reply: (string?)await InformationReplyAsync(connection, parts, messageHash, token), Success: false);
                 if (attendanceAnswer && outcome.Reply is null) return new WhatsAppIncomingResult(false);
                 // Over the limit the existing syntax text is still sent, only without the fun phrase.
                 var funSent = presenceMisuse ? presenceFun

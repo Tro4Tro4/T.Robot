@@ -4,9 +4,15 @@ using TRobot.Domain;
 namespace TRobot.Application.Menu;
 
 public sealed record MealPlanEntry(Guid Id, int Revision, DateOnly Day, MealKind Meal, string DishName,
-    MealProposalEntry? Proposal, string? CookWarning);
+    MealProposalEntry? Proposal, string? CookWarning, IReadOnlyList<MealPlanAssignee> Assignees);
+/// <param name="Warning">Why the person may be missing that day; never blocks the assignment.</param>
+public sealed record MealPlanAssignee(Guid PersonId, string Name, string? Task, string? Warning);
+public sealed record MealPlanPerson(Guid PersonId, string Name, ParticipationStatus Status, DateOnly? Arrival, DateOnly? LastDay)
+{
+    public bool IsPresent(DateOnly day) => Status == ParticipationStatus.Confirmed && !(day < Arrival || day > LastDay);
+}
 public sealed record MealPlanPage(Guid EventId, string EventName, DateOnly EventDay, DateOnly FirstDay, DateOnly LastDay,
-    IReadOnlyList<MealPlanEntry> Items, IReadOnlyList<MealProposalEntry> AvailableProposals);
+    IReadOnlyList<MealPlanEntry> Items, IReadOnlyList<MealProposalEntry> AvailableProposals, IReadOnlyList<MealPlanPerson> People);
 
 public sealed class MealPlanService(ILocalStore store, LocalOperations operations, MealProposalService proposals)
 {
@@ -22,14 +28,19 @@ public sealed class MealPlanService(ILocalStore store, LocalOperations operation
         var items = (await store.ListAsync<MealPlanItem>(eventId, ct)).Where(x => !x.IsRemoved).ToArray();
         var participations = (await store.ParticipationsAsync(eventId, ct)).ToDictionary(x => x.PersonId);
         var stays = (await store.ListAsync<AttendanceStay>(eventId, ct)).ToDictionary(x => x.Id);
+        var people = participations.Values.Select(x => new MealPlanPerson(x.PersonId, x.Name, x.Status,
+            stays.GetValueOrDefault(x.PersonId)?.Arrival, stays.GetValueOrDefault(x.PersonId)?.LastDay)).OrderBy(x => x.Name).ToArray();
+        var assignments = (await store.ListAsync<MealPlanAssignment>(eventId, ct)).Where(x => !x.IsRemoved).ToLookup(x => x.ItemId);
         var eventDay = LocalDay(ev);
         return new(eventId, ev.Name, eventDay, eventDay.AddDays(-DaysAroundEvent), eventDay.AddDays(DaysAroundEvent),
             items.OrderBy(x => x.Day).ThenBy(x => x.Meal).ThenBy(x => x.DishName).ThenBy(x => x.Id).Select(x =>
             {
                 var source = archive.SingleOrDefault(p => p.Id == x.ProposalId);
-                return new MealPlanEntry(x.Id, x.Revision, x.Day, x.Meal, x.DishName, source, CookWarning(source, x.Day));
+                return new MealPlanEntry(x.Id, x.Revision, x.Day, x.Meal, x.DishName, source, CookWarning(source, x.Day),
+                    people.Join(assignments[x.Id], p => p.PersonId, a => a.PersonId, (p, a) => new MealPlanAssignee(p.PersonId, p.Name, a.Task,
+                        p.IsPresent(x.Day) ? null : p.Status == ParticipationStatus.Confirmed ? "non è presente quel giorno" : "presenza non confermata")).ToArray());
             }).ToArray(),
-            archive.Where(p => p.WithdrawnAtUtc is null && items.All(x => x.ProposalId != p.Id)).ToArray());
+            archive.Where(p => p.WithdrawnAtUtc is null && items.All(x => x.ProposalId != p.Id)).ToArray(), people);
 
         // Information only: who cooks is agreed between people, so it never blocks the choice of the day.
         string? CookWarning(MealProposalEntry? source, DateOnly day)
@@ -82,6 +93,43 @@ public sealed class MealPlanService(ILocalStore store, LocalOperations operation
             await store.SaveAsync(token); return true;
         }, ct);
 
+    /// <summary>Adds people to a dish; for those already on it, updates what they do.</summary>
+    public Task<bool> AssignAsync(Guid actorId, Guid eventId, Guid itemId, IReadOnlyCollection<Guid> personIds, string? task,
+        CancellationToken ct = default) => operations.ChangeAsync(actorId, eventId, async token =>
+        {
+            await ActiveItemAsync(eventId, itemId, token);
+            var chosen = personIds.Distinct().ToArray();
+            if (chosen.Length == 0) throw new LocalValidationException("Scegli almeno una persona.");
+            var participants = (await store.ParticipationsAsync(eventId, token)).Select(x => x.PersonId).ToHashSet();
+            if (!chosen.All(participants.Contains)) throw new LocalValidationException("La persona deve partecipare all'evento.");
+            var existing = (await store.ListAsync<MealPlanAssignment>(eventId, token)).Where(x => x.ItemId == itemId).ToDictionary(x => x.PersonId, x => x.Id);
+            var changed = false;
+            foreach (var person in chosen)
+            {
+                if (!existing.TryGetValue(person, out var known)) { store.Add(new MealPlanAssignment(eventId, itemId, person, task)); changed = true; }
+                else changed |= (await store.FindAsync<MealPlanAssignment>(eventId, known, token))!.Assign(task);
+            }
+            if (!changed) return false;
+            operations.Audit(eventId, actorId, itemId, Module, "DishAssigned");
+            await store.SaveAsync(token); return true;
+        }, ct);
+
+    public Task<bool> UnassignAsync(Guid actorId, Guid eventId, Guid itemId, Guid personId, CancellationToken ct = default) =>
+        operations.ChangeAsync(actorId, eventId, async token =>
+        {
+            await ActiveItemAsync(eventId, itemId, token);
+            var known = (await store.ListAsync<MealPlanAssignment>(eventId, token)).SingleOrDefault(x => x.ItemId == itemId && x.PersonId == personId)
+                ?? throw new LocalValidationException("La persona non è assegnata a questo piatto.");
+            if (!(await store.FindAsync<MealPlanAssignment>(eventId, known.Id, token))!.Remove()) return false;
+            operations.Audit(eventId, actorId, itemId, Module, "DishUnassigned");
+            await store.SaveAsync(token); return true;
+        }, ct);
+
+    private async Task ActiveItemAsync(Guid eventId, Guid id, CancellationToken ct)
+    {
+        var item = await store.FindAsync<MealPlanItem>(eventId, id, ct) ?? throw new LocalAccessException();
+        if (item.IsRemoved) throw new LocalConflictException("Il piatto è stato tolto dal menu. Ricarica la pagina.");
+    }
     private async Task<MealPlanItem> ItemAsync(Guid eventId, Guid id, int revision, CancellationToken ct)
     {
         var item = await store.FindAsync<MealPlanItem>(eventId, id, ct) ?? throw new LocalAccessException();

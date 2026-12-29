@@ -17,23 +17,23 @@ public sealed partial class WhatsAppIntegrationTests
     public async Task RealInformationRequiresApprovalAndStoresOnlyTechnicalReceiptsWithPersistentReplyOperation()
     {
         await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
-        var gateway = new FakeGateway(); var service = Service(p, gateway, new Clock()); await Activate(p, f, service);
+        var gateway = new FakeGateway(); var service = Service(p, gateway, new Clock()); var person = await Activate(p, f, service);
         var db = p.GetRequiredService<TRobotDbContext>();
-        db.Add(new MenuItem(Guid.NewGuid(), f.EventId, "Titolo pubblico sintetico", MenuCategory.Food, 2, "porzioni", notes: "NOTA PRIVATA")); await db.SaveChangesAsync();
-        var blocked = await service.IncomingAsync(Incoming("!menu", "unapproved"));
+        db.Add(new OrganizationTask(f.EventId, "Titolo pubblico sintetico", "NOTA PRIVATA", TaskPriority.Normal, person, null)); await db.SaveChangesAsync();
+        var blocked = await service.IncomingAsync(Incoming("!todo", "unapproved"));
         Assert.True(blocked.Handled); Assert.Contains("approvare", blocked.ReplyText); Assert.DoesNotContain("Titolo pubblico", blocked.ReplyText);
         Assert.Null(blocked.Reaction); Assert.NotNull(blocked.ReplyOperationId);
-        Assert.Equal(new WhatsAppIncomingResult(true, true), await service.IncomingAsync(Incoming("!menu", "unapproved")));
-        var preview = await service.PreviewListAsync(f.OrganizerPersonId, f.EventId, WhatsAppListKind.Menu);
+        Assert.Equal(new WhatsAppIncomingResult(true, true), await service.IncomingAsync(Incoming("!todo", "unapproved")));
+        var preview = await service.PreviewListAsync(f.OrganizerPersonId, f.EventId, WhatsAppListKind.Todo);
         Assert.False(preview.Approved); Assert.Equal("Gruppo sintetico", preview.GroupName); Assert.Single(preview.Pages);
         var operation = Guid.NewGuid();
         await Assert.ThrowsAsync<LocalValidationException>(() => service.ApproveListAsync(f.OrganizerPersonId, f.EventId, operation, preview.Kind, preview.GroupId, preview.ConnectionRevision, preview.Fingerprint, false));
         await ApproveInformation(service, f, preview, operation);
         await ApproveInformation(service, f, preview, operation);
-        var reply = await service.IncomingAsync(Incoming("!menu", "approved"));
+        var reply = await service.IncomingAsync(Incoming("!todo", "approved"));
         Assert.Equal(preview.Pages[0], reply.ReplyText);
         Assert.Contains("Titolo pubblico sintetico", reply.ReplyText); Assert.DoesNotContain("NOTA PRIVATA", reply.ReplyText);
-        Assert.Contains("2 porzioni", reply.ReplyText); Assert.Null(reply.Reaction); Assert.NotNull(reply.ReplyOperationId);
+        Assert.Null(reply.Reaction); Assert.NotNull(reply.ReplyOperationId);
         Assert.True((await service.PreviewListAsync(f.OrganizerPersonId, f.EventId, preview.Kind)).Approved);
         Assert.Single(await db.Set<WhatsAppListApproval>().ToListAsync()); Assert.Equal(2, await db.Set<WhatsAppCommandReceipt>().CountAsync());
         Assert.Contains(await db.Set<WhatsAppCommandReceipt>().Select(x => x.Id).ToArrayAsync(), x => x == reply.ReplyOperationId);
@@ -44,21 +44,21 @@ public sealed partial class WhatsAppIntegrationTests
 
     [Theory]
     [InlineData("content")]
-    [InlineData("quantity")]
+    [InlineData("status")]
     [InlineData("repin")]
     public async Task RealListChangedContentOrSameGroupRevisionInvalidatesApprovalAndStalePreview(string change)
     {
         await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
-        var service = Service(p, new FakeGateway(), new Clock()); await Activate(p, f, service); var db = p.GetRequiredService<TRobotDbContext>();
-        db.Add(new MenuItem(Guid.NewGuid(), f.EventId, "Primo titolo", MenuCategory.Drink, 2, "litri")); await db.SaveChangesAsync();
-        var preview = await service.PreviewListAsync(f.OrganizerPersonId, f.EventId, WhatsAppListKind.Menu); await ApproveInformation(service, f, preview);
+        var service = Service(p, new FakeGateway(), new Clock()); var person = await Activate(p, f, service); var db = p.GetRequiredService<TRobotDbContext>();
+        db.Add(new OrganizationTask(f.EventId, "Primo titolo", null, TaskPriority.Normal, person, null)); await db.SaveChangesAsync();
+        var preview = await service.PreviewListAsync(f.OrganizerPersonId, f.EventId, WhatsAppListKind.Todo); await ApproveInformation(service, f, preview);
         if (change == "repin") await service.SelectGroupAsync(f.OrganizerPersonId, f.EventId, Group, 1, true);
         else
         {
-            var menu = await db.Set<MenuItem>().SingleAsync(); menu.Update(change == "content" ? "Nuovo titolo" : menu.Name, menu.Category, change == "quantity" ? 3 : 2, menu.Unit, null, menu.Availability, null); await db.SaveChangesAsync();
+            var task = await db.Set<OrganizationTask>().SingleAsync(); task.Update(change == "content" ? "Nuovo titolo" : task.Title, null, task.Priority, change == "status" ? OrganizationTaskStatus.InProgress : task.Status, null, null); await db.SaveChangesAsync();
         }
         await Assert.ThrowsAsync<LocalConflictException>(() => ApproveInformation(service, f, preview));
-        var reply = await service.IncomingAsync(Incoming("!menu", "changed"));
+        var reply = await service.IncomingAsync(Incoming("!todo", "changed"));
         Assert.Contains("approvare", reply.ReplyText); Assert.DoesNotContain("titolo", reply.ReplyText);
         Assert.Single(await db.Set<WhatsAppListApproval>().ToListAsync());
     }

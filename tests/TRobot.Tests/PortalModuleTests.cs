@@ -99,7 +99,7 @@ public sealed class PortalModuleTests
                 }
             }
         }
-        foreach (var controller in new[] { "Tasks", "Menu", "Polls", "Games", "Messages" })
+        foreach (var controller in new[] { "Tasks", "Menu", "Polls", "Games", "Messages", "MealVoting" })
         {
             using var shortRoute = await client.GetAsync($"/{controller}?eventId={original.EventId}");
             Assert.Equal(HttpStatusCode.NotFound, shortRoute.StatusCode);
@@ -122,7 +122,7 @@ public sealed class PortalModuleTests
         Assert.DoesNotContain("action=\"/Home/Simulate", html);
         Assert.Contains("aria-disabled=\"true\"", html);
         Assert.Contains("I moduli in grigio sono temporaneamente non disponibili", html);
-        foreach (var controller in new[] { "Tasks", "Menu", "Polls", "Games", "Messages" })
+        foreach (var controller in new[] { "Tasks", "Menu", "Polls", "Games", "Messages", "MealVoting" })
             Assert.DoesNotMatch($"(?i)<a\\b[^>]*href=\"/{controller}(?:/|\\?|\")", html);
         foreach (var controller in new[] { "History", "Events", "Stays", "Lodging" })
         {
