@@ -152,7 +152,7 @@ La prova di quella migrazione su copia sintetica era comunque positiva: storia a
 - DB a `20261226085346_MealPlan`, 63 tabelle. Migrazione solo additiva, nessun `--allow-changes`; prova su copia e righe preesistenti conservate.
 - `activate`, `verify` e `smoke.py` positivi, `restarts` a zero.
 - Bersaglio di rollback: Web `energia-adulti-20261225-x64`.
-- In `/var/lib/trobot` resta `diag-rehearsal.db`, una copia di prova precedente a questo rilascio: non rimossa, da valutare.
+- `diag-rehearsal.db`, copia di prova del 3 dicembre rimasta in `/var/lib/trobot`, eliminata il 29 dicembre su richiesta dell'utente: non in uso e senza righe assenti dal DB attivo.
 
 ### Stato dopo l'aggiornamento di sicurezza (29 dicembre 2026)
 
