@@ -17,4 +17,4 @@ public sealed class MealVotingInput
 }
 
 public sealed record MealVotingOrganizerPage(MealVotingPage Voting, MealProposalPage Archive,
-    IReadOnlyDictionary<Guid, string> PersonNames, MealPreferenceHistoryPage History);
+    IReadOnlyDictionary<Guid, string> PersonNames, MealPreferenceHistoryPage History, IReadOnlyList<MealVotingPerson> Voters);

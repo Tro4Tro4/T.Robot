@@ -175,7 +175,7 @@ public sealed partial class WhatsAppIntegrationTests
         await db.GetService<IMigrator>().MigrateAsync("20261211170724_ParticipationFees");
         var ev = new Event("Evento prima della chiusura", Now); await MigrationUpgradeTests.InsertLegacyEvent(db, ev);
         var before = await MealProposalMigrationTests.Rows(connection);
-        await db.GetService<IMigrator>().MigrateAsync();
+        await db.GetService<IMigrator>().MigrateAsync("20261225093948_EventClosure");
         var loaded = await db.Events.AsNoTracking().SingleAsync(); Assert.False(loaded.IsClosed); Assert.Equal(ev.StartsAtUtc, loaded.StartsAtUtc);
         Assert.Equal(before.Count, (await MealProposalMigrationTests.Rows(connection)).Count);
     }

@@ -79,6 +79,20 @@
     @if (cycle.State is MealVotingState.Open or MealVotingState.Closed)
     {
         <p>Scrivi <code>!preferenze</code> nel gruppo per proseguire in privato. Le scelte dei figli collegati sono distinte dalle preferenze del genitore.</p>
+        @if (cycle.State == MealVotingState.Open && Model.Voters.Count > 0)
+        {
+            <form asp-action="Ballot" method="get" class="card card-body mb-4">
+                <h3 class="h5">Registra le preferenze di una persona</h3>
+                <input type="hidden" name="eventId" value="@voting.EventId" />
+                <label class="form-label" for="ballot-person">Persona</label>
+                <select id="ballot-person" class="form-select mb-2" name="personId" required>
+                    <option value="">Scegli una persona</option>
+                    @foreach (var person in Model.Voters) { <option value="@person.PersonId">@person.Name@(person.Kind == HouseholdMemberKind.Child ? " (bambino)" : "")</option> }
+                </select>
+                <p class="form-text">L'elenco comprende gli adulti confermati e i bambini confermati collegati a un genitore. Se manca qualcuno, controlla presenza e nucleo.</p>
+                <button type="submit" class="btn btn-outline-primary align-self-start">Continua</button>
+            </form>
+        }
         <h3 class="h5">@(cycle.State == MealVotingState.Open ? "Risultati provvisori" : "Conteggio aggiornato sulle presenze correnti")</h3>
         <div class="table-responsive"><table class="table"><thead><tr><th>Giorno e pasto</th><th>Piatto</th><th>Adulti</th><th>Bambini</th><th>Totale</th><th>Preferenze escluse</th></tr></thead><tbody>
         @foreach (var count in voting.CurrentCounts)
@@ -121,7 +135,7 @@
     {
         <details class="card card-body mb-2">
             <summary>@Model.PersonNames.GetValueOrDefault(change.PersonId, "Partecipante") · @change.Day.ToString("dd/MM/yyyy") · @MealName(change.Meal) · @change.AtUtc.ToString("dd/MM/yyyy HH:mm") UTC</summary>
-            <p class="mt-2">Registrata da @Model.PersonNames.GetValueOrDefault(change.VoterId, "Partecipante")</p>
+            <p class="mt-2">Registrata da @(Model.History.PortalAuthors.TryGetValue(change.Id, out var author) ? author + " dal portale" : Model.PersonNames.GetValueOrDefault(change.VoterId, "Partecipante"))</p>
             <p>Prima: @(change.PreviousJson == "[]" ? "nessuna preferenza" : ChoiceNames(change.PreviousJson))</p>
             <p class="mb-0">Dopo: @(change.SelectionJson == "[]" ? "nessuna preferenza" : ChoiceNames(change.SelectionJson))</p>
         </details>

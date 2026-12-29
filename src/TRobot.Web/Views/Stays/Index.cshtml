@@ -205,6 +205,22 @@
     <tr><td>@person.Name</td><td>@status</td>@if (!singleDay) { <td>@(person.Stay?.Arrival.ToString("dd/MM/yyyy") ?? (person.Status == ParticipationStatus.Confirmed ? "Da completare" : "-"))</td><td>@person.Stay?.Days</td><td>@person.Stay?.LastDay.ToString("dd/MM/yyyy")</td><td>@(person.Stay?.Nights == 0 ? "In giornata" : person.Stay?.Nights.ToString())</td> }</tr>
 }
 </tbody></table></div>
+@if (Model.Families is { Count: > 0 })
+{
+    <section class="card card-body mb-4" aria-labelledby="family-title">
+        <h2 id="family-title" class="h4">Presenza per tutta la famiglia</h2>
+        <form asp-action="Family" method="get" class="d-flex flex-wrap gap-2 align-items-end">
+            <input type="hidden" name="eventId" value="@Model.EventId" />
+            <div><label class="form-label" for="family-household">Nucleo</label>
+                <select id="family-household" class="form-select" name="householdId" required>
+                    <option value="">Scegli un nucleo</option>
+                    @foreach (var family in Model.Families) { <option value="@family.HouseholdId">@family.Name (@family.People)</option> }
+                </select></div>
+            <button class="btn btn-outline-primary" type="submit">Continua</button>
+        </form>
+        <p class="form-text">Nella pagina successiva scegli per chi vale, la presenza e le date.</p>
+    </section>
+}
 @if (Model.Collection.AskStayDates && confirmed.Length > 0)
 {
     <section class="card card-body mb-4" aria-labelledby="stay-title">

@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Mvc;
 using TRobot.Application.Attendance;
+using TRobot.Application.Local;
 using TRobot.Application.WhatsApp;
 using TRobot.Web.Models;
 
@@ -61,6 +62,28 @@ public sealed class StaysController(WhatsAppService service, ParticipationFeeSer
         var changed = await service.SaveStayAsync(ActorId, input.EventId, input.PersonId, input.Arrival, input.Days, input.Confirmed, ct);
         TempData["EventNotice"] = changed ? "Soggiorno registrato dal portale." : "Soggiorno gia' uguale: nessuna modifica.";
         return RedirectToAction(nameof(Index), new { input.EventId });
+    });
+
+    [HttpGet]
+    public Task<IActionResult> Family(Guid eventId, Guid householdId, CancellationToken ct) => ExecuteAsync(async () =>
+        View(await service.FamilyAttendanceAsync(ActorId, eventId, householdId, ct)));
+
+    [HttpPost, ValidateAntiForgeryToken]
+    public Task<IActionResult> Family(FamilyAttendanceForm input, CancellationToken ct) => ExecuteAsync(async () =>
+    {
+        if (!ModelState.IsValid) return BadRequest("Controlla i campi e ricarica la pagina.");
+        try
+        {
+            var changed = await service.SaveFamilyAttendanceAsync(ActorId, input.EventId, new(input.HouseholdId, input.PersonIds,
+                input.Status ?? throw new LocalValidationException("Scegli la presenza."), input.Arrival, input.Days, input.Snapshot, input.Confirmed), ct);
+            TempData["EventNotice"] = changed == 0 ? "Dati già uguali: nessuna modifica." : $"Presenza registrata per {changed} {(changed == 1 ? "persona" : "persone")}.";
+            return RedirectToAction(nameof(Index), new { input.EventId });
+        }
+        catch (LocalValidationException ex) { ViewData["FamilyError"] = ex.Message; }
+        catch (LocalConflictException ex) { ViewData["FamilyError"] = ex.Message; }
+        // Fresh data and snapshot, but the choices already made: a retry must never fall back to the defaults.
+        ModelState.Clear(); ViewData["Submitted"] = input;
+        return View(await service.FamilyAttendanceAsync(ActorId, input.EventId, input.HouseholdId, ct));
     });
 
     [HttpPost, ValidateAntiForgeryToken]

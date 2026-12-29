@@ -1,0 +1,108 @@
+@model TRobot.Application.Menu.MealPlanPage
+@using TRobot.Domain
+@{
+    ViewData["Title"] = "Menu dei pasti";
+    var meals = new[] { MealKind.Breakfast, MealKind.Lunch, MealKind.Dinner };
+    string MealName(MealKind meal) => meal switch { MealKind.Breakfast => "Colazione", MealKind.Lunch => "Pranzo", _ => "Cena" };
+    string Iso(DateOnly day) => day.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+}
+@functions {
+    private sealed record SlotFields(string Key, DateOnly Day, MealKind Meal);
+}
+@{
+    async Task Slot(SlotFields slot)
+    {
+        <div class="col-12 col-sm-6 col-lg-3">
+            <label class="form-label" for="day-@slot.Key">Giorno</label>
+            <input id="day-@slot.Key" class="form-control" type="date" name="Day" value="@Iso(slot.Day)" required />
+        </div>
+        <div class="col-12 col-sm-6 col-lg-3">
+            <label class="form-label" for="meal-@slot.Key">Pasto</label>
+            <select id="meal-@slot.Key" class="form-select" name="Meal">
+                @foreach (var meal in meals) { <option value="@meal" selected="@(meal == slot.Meal)">@MealName(meal)</option> }
+            </select>
+        </div>
+        await Task.CompletedTask;
+    }
+}
+<h1>Menu dei pasti · @Model.EventName</h1>
+<partial name="_EventNavigation" model="Model.EventId" />
+@if (TempData["MealPlanError"] is string error) { <div class="alert alert-warning" role="alert">@error</div> }
+@if (TempData["MealPlanDone"] is string done) { <div class="alert alert-success" role="status">@done</div> }
+
+<p>Giorni ammessi: dal @Model.FirstDay.ToString("dd/MM/yyyy") al @Model.LastDay.ToString("dd/MM/yyyy").</p>
+<form asp-action="Add" method="post" class="card card-body mb-4">
+    <h2 class="h4">Aggiungi un piatto</h2>
+    <input type="hidden" name="EventId" value="@Model.EventId" />
+    <input type="hidden" name="Id" value="@Guid.NewGuid()" />
+    <div class="row g-3 mb-3">
+        <div class="col-12 col-lg-6">
+            <label class="form-label" for="dish-new">Piatto</label>
+            <input id="dish-new" class="form-control" name="DishName" maxlength="200" required />
+        </div>
+        @{ await Slot(new("new", Model.EventDay, MealKind.Dinner)); }
+    </div>
+    <button type="submit" class="btn btn-primary align-self-start">Aggiungi al menu</button>
+</form>
+
+<h2 class="h4">Menu definito · @Model.Items.Count</h2>
+@if (Model.Items.Count == 0) { <p>Il menu è vuoto. Aggiungi un piatto o scegli tra le proposte qui sotto.</p> }
+@foreach (var day in Model.Items.GroupBy(x => x.Day))
+{
+    <section class="mb-4" aria-label="Menu del @day.Key.ToString("dd/MM/yyyy")">
+        <h3 class="h5">@day.Key.ToString("dd/MM/yyyy")</h3>
+        @foreach (var meal in day.GroupBy(x => x.Meal))
+        {
+            <h4 class="h6">@MealName(meal.Key)</h4>
+            @foreach (var item in meal)
+            {
+                <article class="card card-body mb-2 text-break">
+                    <strong>@item.DishName</strong>
+                    @if (item.Proposal is { } source)
+                    {
+                        <span>Proposta di @source.PersonName@(source.OffersToCook ? ", disponibile a cucinare" : "")</span>
+                        @if (source.Day != item.Day || source.Meal != item.Meal)
+                        {
+                            <span class="small text-muted">Proposto per il @source.Day.ToString("dd/MM/yyyy"), @MealName(source.Meal).ToLowerInvariant()</span>
+                        }
+                    }
+                    else { <span>Aggiunto dagli organizzatori</span> }
+                    @if (item.CookWarning is { } warning) { <span class="alert alert-warning py-2 my-2">@warning</span> }
+                    <details class="mt-2">
+                        <summary>Modifica o sposta</summary>
+                        <form asp-action="Update" method="post" class="mt-3">
+                            <input type="hidden" name="EventId" value="@Model.EventId" /><input type="hidden" name="Id" value="@item.Id" /><input type="hidden" name="Revision" value="@item.Revision" />
+                            <div class="row g-3 mb-3">
+                                <div class="col-12 col-lg-6">
+                                    <label class="form-label" for="dish-@item.Id">Piatto</label>
+                                    <input id="dish-@item.Id" class="form-control" name="DishName" value="@item.DishName" maxlength="200" required />
+                                </div>
+                                @{ await Slot(new(item.Id.ToString(), item.Day, item.Meal)); }
+                            </div>
+                            <button type="submit" class="btn btn-primary">Salva</button>
+                        </form>
+                        <form asp-action="Remove" method="post" class="mt-3">
+                            <input type="hidden" name="EventId" value="@Model.EventId" /><input type="hidden" name="Id" value="@item.Id" /><input type="hidden" name="Revision" value="@item.Revision" />
+                            <button type="submit" class="btn btn-outline-danger">Togli dal menu</button>
+                        </form>
+                    </details>
+                </article>
+            }
+        }
+    </section>
+}
+
+<h2 class="h4">Proposte non ancora nel menu · @Model.AvailableProposals.Count</h2>
+@if (Model.AvailableProposals.Count == 0) { <p>Nessuna proposta da valutare.</p> }
+@foreach (var proposal in Model.AvailableProposals)
+{
+    <form asp-action="Add" method="post" class="card card-body mb-2 text-break">
+        <input type="hidden" name="EventId" value="@Model.EventId" /><input type="hidden" name="Id" value="@Guid.NewGuid()" /><input type="hidden" name="ProposalId" value="@proposal.Id" />
+        <strong>@proposal.DishName</strong>
+        <span class="mb-2">Proposta di @proposal.PersonName@(proposal.OffersToCook ? ", disponibile a cucinare" : "")</span>
+        <div class="row g-3 align-items-end">
+            @{ await Slot(new(proposal.Id.ToString(), proposal.Day, proposal.Meal)); }
+            <div class="col-12 col-lg-3"><button type="submit" class="btn btn-outline-primary">Metti nel menu</button></div>
+        </div>
+    </form>
+}

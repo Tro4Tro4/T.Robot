@@ -62,7 +62,7 @@ def main():
               'lodging': '/Lodging?eventId=' + event, 'accounting': '/Accounting?eventId=' + event,
               'messages': '/Messages?eventId=' + event, 'whatsapp': '/WhatsApp?eventId=' + event,
               'history': '/History?eventId=' + event, 'mealproposals': '/MealProposals?eventId=' + event,
-              'mealvoting': '/MealVoting?eventId=' + event}
+              'mealvoting': '/MealVoting?eventId=' + event, 'mealplan': '/MealPlan?eventId=' + event}
     for name, route in routes.items():
         status, headers, _ = call(route)
         assert status == 200, name

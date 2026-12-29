@@ -21,9 +21,10 @@ public sealed record MealVotingPage(Guid EventId, string EventName, MealVotingCy
 public sealed record MealBallotPage(MealVotingCycle Cycle, Guid VoterId, Guid PersonId, DateOnly Day, MealKind Meal,
     IReadOnlyList<MealVotingEntry> Entries, IReadOnlyList<Guid> SelectedEntryIds, int BallotRevision,
     string EligibilityFingerprint, bool CanVote, string? ExclusionReason);
-public sealed record MealPreferenceHistoryPage(int Page, IReadOnlyList<MealPreferenceChange> Changes, bool HasNext);
+public sealed record MealPreferenceHistoryPage(int Page, IReadOnlyList<MealPreferenceChange> Changes, bool HasNext,
+    IReadOnlyDictionary<Guid, string> PortalAuthors);
 
-public sealed class MealVotingService(ILocalStore store, LocalOperations operations, TimeProvider clock)
+public sealed partial class MealVotingService(ILocalStore store, LocalOperations operations, TimeProvider clock)
 {
     private DateTime Utc => clock.GetUtcNow().UtcDateTime;
     public async Task<MealPreferenceHistoryPage> ReadHistoryAsync(Guid actorId, Guid eventId, int page = 1, CancellationToken ct = default)
@@ -32,7 +33,8 @@ public sealed class MealVotingService(ILocalStore store, LocalOperations operati
         if (page is < 1 or > 100000) throw new LocalValidationException("Pagina storico non valida.");
         var changes = (await store.ListAsync<MealPreferenceChange>(eventId, ct)).OrderByDescending(x => x.AtUtc).ThenBy(x => x.Id)
             .Skip((page - 1) * 25).Take(26).ToArray();
-        return new(page, changes.Take(25).ToArray(), changes.Length > 25);
+        var shown = changes.Take(25).ToArray();
+        return new(page, shown, changes.Length > 25, await PortalAuthorsAsync(eventId, shown, ct));
     }
     public async Task<MealVotingPage> ReadAsync(Guid actorId, Guid eventId, CancellationToken ct = default)
     {
@@ -153,7 +155,7 @@ public sealed class MealVotingService(ILocalStore store, LocalOperations operati
     public Task<int> SavePreferencesAsync(Guid actorId, Guid eventId, MealPreferenceInput input, CancellationToken ct = default) =>
         operations.ChangeAsync(actorId, eventId, token => SavePreferencesInTransactionAsync(actorId, eventId, input, token), ct);
 
-    public async Task<int> SavePreferencesInTransactionAsync(Guid actorId, Guid eventId, MealPreferenceInput input, CancellationToken ct = default)
+    public async Task<int> SavePreferencesInTransactionAsync(Guid actorId, Guid eventId, MealPreferenceInput input, CancellationToken ct = default, bool fromPortal = false)
     {
         await operations.AuthorizeAsync(actorId, eventId, ct);
         if (input.OperationId == Guid.Empty || input.EntryIds.Count > 1000) throw new LocalValidationException("Operazione preferenze non valida.");
@@ -176,7 +178,9 @@ public sealed class MealVotingService(ILocalStore store, LocalOperations operati
         var previous = ballot.SelectionJson; ballot.Replace(input.EntryIds);
         store.Add(new MealPreferenceChange(eventId, input.OperationId, input.CycleId, input.VoterId, input.PersonId, actorId,
             input.Day, input.Meal, fingerprint, previous, ballot.SelectionJson, ballot.Revision, Utc));
-        operations.Audit(eventId, actorId, ballot.Id, "MealVoting", "PreferencesConfirmed");
+        // From the portal the audit points to the change, so the history can name the organizer who entered it.
+        if (fromPortal) operations.Audit(eventId, actorId, input.OperationId, "MealVoting", PortalAction);
+        else operations.Audit(eventId, actorId, ballot.Id, "MealVoting", "PreferencesConfirmed");
         await store.SaveAsync(ct); return ballot.Revision;
     }
 

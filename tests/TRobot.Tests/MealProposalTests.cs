@@ -176,7 +176,7 @@ public sealed partial class WhatsAppIntegrationTests
         var session = await db.Set<MealProposalSession>().SingleAsync(); Assert.Equal(MealProposalStep.Day, session.Step);
         Assert.Null(session.DishName); Assert.Null(session.Day); Assert.Null(session.OffersToCook);
         Assert.Empty(await db.Set<MenuItem>().ToListAsync());
-        var store = provider.GetRequiredService<ILocalStore>(); var archive = new MealProposalService(store, new(store, clock));
+        var store = provider.GetRequiredService<ILocalStore>(); var archive = new MealProposalService(store, new(store, clock), clock);
         Assert.Single((await archive.ReadAsync(f.OrganizerPersonId, f.EventId)).Proposals);
         await Assert.ThrowsAsync<LocalAccessException>(() => archive.ReadAsync(Guid.NewGuid(), f.EventId));
     }

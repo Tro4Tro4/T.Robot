@@ -7,13 +7,38 @@
 }
 <h1>Proposte pasti · @Model.EventName</h1>
 <partial name="_EventNavigation" model="Model.EventId" />
-<p><a class="btn btn-primary" asp-controller="MealVoting" asp-action="Index" asp-route-eventId="@Model.EventId">Prepara elenco e gestisci preferenze</a></p>
+<p class="d-flex flex-wrap gap-2"><a class="btn btn-primary" asp-controller="MealPlan" asp-action="Index" asp-route-eventId="@Model.EventId">Definisci il menu</a>
+<a class="btn btn-outline-primary" asp-controller="MealVoting" asp-action="Index" asp-route-eventId="@Model.EventId">Prepara elenco e gestisci preferenze</a></p>
 <p>Raccogliete le idee prima di decidere il menu. La disponibilità a cucinare è una proposta personale; gli incarichi e la lista della spesa verranno definiti dopo la scelta comune.</p>
 <section class="card card-body mb-4" aria-labelledby="proposals-help">
     <h2 id="proposals-help" class="h4">Come proporre un piatto</h2>
     <p>Scrivi <code>!proponi</code> nel gruppo WhatsApp dell'evento. Il bot prosegue in privato con giorno, pasto, piatto e disponibilità a cucinare. La proposta compare qui dopo <code>!conferma</code>.</p>
     <p class="mb-0"><code>!annulla</code> interrompe la raccolta. Il dialogo scade dopo 5 minuti dall'avvio, anche se continui a rispondere. Le proposte già confermate restano salvate.</p>
 </section>
+@if (TempData["MealProposalError"] is string error) { <div class="alert alert-warning" role="alert">@error</div> }
+@if (TempData["MealProposalDone"] is string done) { <div class="alert alert-success" role="status">@done</div> }
+@if (!Model.CollectionOpen) { <p>La raccolta è chiusa: non si possono aggiungere proposte. I piatti si aggiungono dal <a asp-controller="MealPlan" asp-action="Index" asp-route-eventId="@Model.EventId">menu dei pasti</a>.</p> }
+else if (Model.Proposers.Count == 0) { <p>Per inserire una proposta serve almeno un partecipante confermato con le date del soggiorno.</p> }
+else
+{
+    <form asp-action="Add" method="post" class="card card-body mb-4">
+        <h2 class="h4">Inserisci una proposta per un partecipante</h2>
+        <input type="hidden" name="EventId" value="@Model.EventId" /><input type="hidden" name="Id" value="@Guid.NewGuid()" />
+        <div class="row g-3 mb-3">
+            <div class="col-12 col-lg-6"><label class="form-label" for="proposal-person">Persona e soggiorno</label>
+                <select id="proposal-person" class="form-select" name="PersonId" required>
+                    <option value="">Scegli una persona</option>
+                    @foreach (var person in Model.Proposers) { <option value="@person.PersonId">@person.Name · dal @person.Arrival.ToString("dd/MM/yyyy") al @person.LastDay.ToString("dd/MM/yyyy")</option> }
+                </select></div>
+            <div class="col-12 col-lg-6"><label class="form-label" for="proposal-dish">Piatto</label><input id="proposal-dish" class="form-control" name="DishName" maxlength="200" required /></div>
+            <div class="col-12 col-sm-6"><label class="form-label" for="proposal-day">Giorno</label><input id="proposal-day" class="form-control" type="date" name="Day" required /></div>
+            <div class="col-12 col-sm-6"><label class="form-label" for="proposal-meal">Pasto</label>
+                <select id="proposal-meal" class="form-select" name="Meal" required><option value="">Scegli un pasto</option><option value="Breakfast">Colazione</option><option value="Lunch">Pranzo</option><option value="Dinner">Cena</option></select></div>
+        </div>
+        <div class="form-check mb-3"><input id="proposal-cook" class="form-check-input" type="checkbox" name="OffersToCook" value="true" /><label class="form-check-label" for="proposal-cook">Si offre di cucinarlo</label></div>
+        <button type="submit" class="btn btn-primary align-self-start">Registra proposta</button>
+    </form>
+}
 <h2 class="h4">Proposte ricevute · @Model.Proposals.Count</h2>
 @if (Model.Proposals.Count == 0)
 {
@@ -37,6 +62,7 @@ else
                             <p class="mb-2">Proposta di <strong>@proposal.PersonName</strong></p>
                             <p class="mb-2">@(proposal.OffersToCook ? "Disponibile a prepararlo" : "Suggerimento da mangiare")</p>
                             <p class="mb-2"><span class="badge text-bg-secondary">@(proposal.WithdrawnAtUtc.HasValue ? "Ritirata" : "Da valutare")</span></p>
+                            @if (proposal.EnteredBy is { } author) { <p class="small text-muted mb-2">Inserita dal portale da @author</p> }
                             <p class="small text-muted mb-0">Ricevuta il @TimeZoneInfo.ConvertTimeFromUtc(proposal.CreatedAtUtc, zone).ToString("dd/MM/yyyy HH:mm") (@Model.TimeZoneId)</p>
                         </article>
                     </div>

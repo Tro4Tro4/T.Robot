@@ -1,0 +1,44 @@
+@model TRobot.Application.WhatsApp.FamilyAttendancePage
+@using TRobot.Domain
+@{
+    ViewData["Title"] = "Presenza di " + Model.HouseholdName;
+    string StatusName(ParticipationStatus status) => status switch { ParticipationStatus.Confirmed => "Confermato", ParticipationStatus.Absent => "Assente", ParticipationStatus.Undecided => "Indeciso", _ => "Senza risposta" };
+    var submitted = ViewData["Submitted"] as TRobot.Web.Models.FamilyAttendanceForm;
+    // Dates are proposed only when everybody shares them, so that different stays are never levelled by accident.
+    var stays = Model.Members.Where(x => x.Stay is not null).Select(x => (x.Stay!.Arrival, x.Stay.Days)).Distinct().ToArray();
+    DateOnly? proposed = submitted is not null ? submitted.Arrival : stays.Length switch { 0 => Model.EventDay, 1 => stays[0].Arrival, _ => null };
+    int? days = submitted is not null ? submitted.Days : stays.Length == 1 ? stays[0].Days : null;
+    var arrival = proposed?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+}
+<h1>Presenza di @Model.HouseholdName</h1>
+<partial name="_EventNavigation" model="Model.EventId" />
+<p><a asp-action="Index" asp-route-eventId="@Model.EventId">Torna ai soggiorni</a></p>
+@if (ViewData["FamilyError"] is string error) { <div class="alert alert-warning" role="alert">@error</div> }
+<form asp-action="Family" method="post" class="card card-body mb-4">
+    <input type="hidden" name="EventId" value="@Model.EventId" /><input type="hidden" name="HouseholdId" value="@Model.HouseholdId" /><input type="hidden" name="Snapshot" value="@Model.Snapshot" />
+    <fieldset class="mb-3">
+        <legend class="h5">Per chi vale</legend>
+        @foreach (var member in Model.Members)
+        {
+            <div class="form-check"><input id="person-@member.PersonId" class="form-check-input" type="checkbox" name="PersonIds" value="@member.PersonId" checked="@(submitted is null || submitted.PersonIds.Contains(member.PersonId))" />
+                <label class="form-check-label" for="person-@member.PersonId">@member.Name · @(member.Kind == HouseholdMemberKind.Child ? "bambino" : "adulto") · @StatusName(member.Status)@(Model.AskStayDates && member.Stay is { } s ? $", dal {s.Arrival:dd/MM/yyyy} al {s.LastDay:dd/MM/yyyy}" : "")</label></div>
+        }
+    </fieldset>
+    <label class="form-label" for="family-status">Presenza</label>
+    <select id="family-status" class="form-select mb-3" name="Status" required>
+        <option value="">Scegli la presenza</option>
+        @foreach (var status in new[] { ParticipationStatus.Confirmed, ParticipationStatus.Undecided, ParticipationStatus.Absent }) { <option value="@status" selected="@(submitted?.Status == status)">@StatusName(status)</option> }
+    </select>
+    @if (Model.AskStayDates)
+    {
+        <div class="row g-3 mb-2">
+            <div class="col-sm-6"><label class="form-label" for="family-arrival">Arrivo</label><input id="family-arrival" class="form-control" type="date" name="Arrival" value="@arrival" /></div>
+            <div class="col-sm-6"><label class="form-label" for="family-days">Giorni, arrivo e ultimo giorno inclusi</label><input id="family-days" class="form-control" type="number" min="1" max="31" name="Days" value="@days" /></div>
+        </div>
+        @if (stays.Length > 1) { <p class="alert alert-info py-2">Le persone del nucleo hanno date diverse: confermando, quelle scelte avranno tutte le stesse date.</p> }
+        <p class="form-text">Le date servono solo per Confermato e sostituiscono quelle delle persone scelte. Con 1 giorno vengono in giornata, senza dormire. Indeciso e Assente conservano le date già registrate.</p>
+    }
+    else { <p class="form-text">Le date seguono l'evento: dal @Model.EventDay.ToString("dd/MM/yyyy"), @Model.EventDays @(Model.EventDays == 1 ? "giorno" : "giorni").</p> }
+    <div class="form-check mb-3"><input id="family-confirm" class="form-check-input" type="checkbox" name="Confirmed" value="true" required /><label class="form-check-label" for="family-confirm">Confermo la presenza per le persone scelte</label></div>
+    <button type="submit" class="btn btn-primary align-self-start">Registra presenza</button>
+</form>

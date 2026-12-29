@@ -6,10 +6,11 @@ public enum MealProposalStep { Closed, Day, Meal, Dish, Availability, Confirmati
 public sealed class MealProposal : ILocalRecord
 {
     private MealProposal() { }
-    public MealProposal(Guid eventId, Guid personId, DateOnly day, MealKind meal, string dishName, bool offersToCook, DateTime utc)
+    public MealProposal(Guid eventId, Guid personId, DateOnly day, MealKind meal, string dishName, bool offersToCook, DateTime utc, Guid? id = null)
     {
         EventId = Guard.Id(eventId, nameof(eventId)); PersonId = Guard.Id(personId, nameof(personId));
         if (day == default || !Enum.IsDefined(meal) || utc.Kind != DateTimeKind.Utc) throw new ArgumentException("Proposta pasto non valida.");
+        if (id is { } known) Id = Guard.Id(known, nameof(id));
         Day = day; Meal = meal; DishName = ValidateDish(dishName); OffersToCook = offersToCook; CreatedAtUtc = utc;
     }
     internal static string ValidateDish(string text)

@@ -1066,6 +1066,50 @@ namespace TRobot.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("TRobot.Domain.MealPlanItem", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateOnly>("Day")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DishName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsRemoved")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Meal")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<Guid?>("ProposalId")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Revision")
+                        .IsConcurrencyToken()
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EventId");
+
+                    b.HasIndex("EventId", "ProposalId")
+                        .IsUnique()
+                        .HasFilter("ProposalId IS NOT NULL AND IsRemoved = 0");
+
+                    b.ToTable("MealPlanItems", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_MealPlanItems_Meal", "Meal IN (0,1,2)");
+                        });
+                });
+
             modelBuilder.Entity("TRobot.Domain.MealPreferenceBallot", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3104,6 +3148,21 @@ namespace TRobot.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("EventId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("TRobot.Domain.MealPlanItem", b =>
+                {
+                    b.HasOne("TRobot.Domain.Event", null)
+                        .WithMany()
+                        .HasForeignKey("EventId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("TRobot.Domain.MealProposal", null)
+                        .WithMany()
+                        .HasForeignKey("EventId", "ProposalId")
+                        .HasPrincipalKey("EventId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("TRobot.Domain.MealPreferenceBallot", b =>
