@@ -27,4 +27,4 @@ Avvisi automatici alle persone assegnate, conferma del compito dal bot, lista de
 
 ## Stato
 
-Sviluppo locale, non rilasciata. Il 29 dicembre 2026: 813/813 test .NET, modello EF allineato, revisione indipendente APPROVED dopo le correzioni (pagine per i giorni con molti piatti, compito vuoto che non cancella quello esistente). In produzione `MealVotingCycles` è vuota. Non provate le pagine in un browser né `!menu` dal telefono.
+Rilasciata su Google il 29 dicembre 2026 su richiesta dell'utente, solo Web: `menu-persone-20261229-x64`, commit `bd62f8c`, migrazione provata prima su copia; `activate`, `verify` e `smoke.py` riusciti. Il 29 dicembre 2026: 813/813 test .NET, modello EF allineato, revisione indipendente APPROVED dopo le correzioni (pagine per i giorni con molti piatti, compito vuoto che non cancella quello esistente). In produzione `MealVotingCycles` è vuota. Non provate le pagine in un browser né `!menu` dal telefono.

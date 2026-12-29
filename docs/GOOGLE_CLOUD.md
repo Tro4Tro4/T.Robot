@@ -162,6 +162,13 @@ La prova di quella migrazione su copia sintetica era comunque positiva: storia a
 - `publish.py` non aggiorna il runtime: a ogni correzione di sicurezza di ASP.NET Core va aggiornato a parte anche `/opt/dotnet`.
 - Rollback del solo sito: Web `menu-pasti-20261229-x64`, che resta sul runtime 10.0.16. Per tornare al runtime 10.0.15, vulnerabile, vanno tolte le tre cartelle `10.0.16` in `host/fxr` e `shared/*` e riavviato `trobot.service`.
 
+### Stato dopo il rilascio M47 (29 dicembre 2026)
+
+- Web attivo: `menu-persone-20261229-x64` (commit `bd62f8c`). Gateway invariato: `bender-m42-20261225-x64`. Runtime .NET 10.0.16.
+- DB a `20261229142638_MealPlanAssignments`, 64 tabelle. Migrazione solo additiva, provata su copia, nessun `--allow-changes`.
+- `activate`, `verify` e `smoke.py` positivi, `restarts` a zero. La pagina `/MealVoting` risponde 404: voto sospeso.
+- Bersaglio di rollback: Web `identity-sicurezza-20261229-x64`.
+
 ### Accesso dalla macchina di sviluppo
 
 Configurati il 10 dicembre 2026: Cloud SDK 595.0.0 installato con winget (`%LOCALAPPDATA%\Google\Cloud SDK`), login con l'account del progetto, chiave `~/.ssh/google_compute_engine` generata da `gcloud compute ssh` e registrata nei metadati, utente SSH `andre` con `sudo -n`. `.local/gcp/host.json` (non versionato) contiene host, utente, chiave e `known_hosts`; la chiave host ED25519 e stata confrontata con `ssh-keyscan` e coincide con la fingerprint documentata.
