@@ -466,7 +466,10 @@ public sealed partial class WhatsAppIntegrationTests
         public Task<GatewayHealth> DisconnectAsync(CancellationToken ct) { Disconnects++; ActiveGroups = []; return Task.FromResult(new GatewayHealth("disconnected")); }
         public Task<IReadOnlyList<GatewayGroup>> GroupsAsync(CancellationToken ct) => Task.FromResult(AvailableGroups);
         public IReadOnlyList<GatewayMember> AvailableMembers { get; set; } = [new(Sender, [Alternate], "Membro sintetico")];
-        public Task<IReadOnlyList<GatewayMember>> MembersAsync(string groupId, CancellationToken ct) => Task.FromResult(AvailableMembers);
+        public Task<IReadOnlyList<GatewayMember>> MembersAsync(string groupId, CancellationToken ct)
+        { MemberReads++; if (FailMembers) throw new LocalValidationException("Gateway non disponibile"); return Task.FromResult(AvailableMembers); }
+        public bool FailMembers { get; set; }
+        public int MemberReads { get; private set; }
         public Task<GatewayHealth> SetGroupsAsync(IReadOnlyList<string> groupIds, CancellationToken ct)
         {
             GroupSets++; if (FailGroup) throw new InvalidOperationException("Errore tecnico sintetico");

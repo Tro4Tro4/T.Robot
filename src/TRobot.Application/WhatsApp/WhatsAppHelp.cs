@@ -76,6 +76,7 @@ public sealed partial class WhatsAppService
             text += "!aiuto pasti - il menu e le tue proposte";
         if (state.Todo && (connection.Allows(WhatsAppFeature.Information) || connection.Allows(WhatsAppFeature.Operations)))
             text += "\n!aiuto elenchi - incarichi da prendere";
+        if (connection.Allows(WhatsAppFeature.FunReplies)) text = text.TrimEnd() + "\n!random - una cattiveria a caso, a una persona a caso";
         return text.TrimEnd();
     }
 

@@ -121,9 +121,10 @@ export async function createBaileysTransport(stateDirectory, handlers, injected)
             || (phone ? 'Numero WhatsApp ' + phone : 'Identità WhatsApp ' + aliases[0])).slice(0, 150) };
       }).filter(Boolean);
     },
-    async send(groupId, text) {
+    async send(groupId, text, mentionId = null) {
       if (closed || !validGroup(groupId)) throw new Error('transport_closed');
-      const result = await socket.sendMessage(groupId, { text, linkPreview: null });
+      if (mentionId !== null && normalizeSender(mentionId) !== mentionId) throw new Error('mention_invalid');
+      const result = await socket.sendMessage(groupId, { text, linkPreview: null, ...(mentionId === null ? {} : { mentions: [mentionId] }) });
       if (typeof result?.key?.id !== 'string' || !result.key.id) throw new Error('send_uncertain');
       return result.key.id;
     },

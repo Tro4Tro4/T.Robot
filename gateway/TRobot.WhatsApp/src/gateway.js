@@ -5,7 +5,7 @@ export const validGroup = id => typeof id === 'string' && /^\d{1,30}(?:-\d{1,30}
 const validOperation = id => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 export function validateCallback(result) {
   if (!result || typeof result !== 'object' || Array.isArray(result)
-    || Object.keys(result).some(key => !['handled', 'duplicate', 'reaction', 'replyText', 'replyOperationId', 'replyPrivately'].includes(key))
+    || Object.keys(result).some(key => !['handled', 'duplicate', 'reaction', 'replyText', 'replyOperationId', 'replyPrivately', 'replyMentionId'].includes(key))
     || typeof result.handled !== 'boolean' || typeof result.duplicate !== 'boolean'
     || (result.reaction != null && typeof result.reaction !== 'string')
     || (result.replyPrivately != null && typeof result.replyPrivately !== 'boolean')) throw new Error('callback_invalid');
@@ -14,9 +14,13 @@ export function validateCallback(result) {
     || (replyText !== null && (typeof replyText !== 'string' || !replyText.trim() || replyText.length > 2000
       || !validOperation(replyOperationId) || (result.reaction != null && !result.replyPrivately)))
     || (result.replyPrivately === true && replyText === null)) throw new Error('callback_invalid');
+  // A mention only decorates the group reply: it never selects a recipient.
+  const replyMentionId = result.replyMentionId ?? null;
+  if (replyMentionId !== null && (normalizeSender(replyMentionId) !== replyMentionId || replyText === null
+    || result.replyPrivately === true || !replyText.includes('@' + replyMentionId.split('@')[0] + ' '))) throw new Error('callback_invalid');
   return { handled: result.handled, duplicate: result.duplicate,
     reaction: result.reaction === '✅' ? '✅' : null, replyText, replyOperationId,
-    replyPrivately: result.replyPrivately === true };
+    replyPrivately: result.replyPrivately === true, replyMentionId };
 }
 export const normalizeSender = jid => {
   if (typeof jid !== 'string') return null;
@@ -185,7 +189,7 @@ export class WhatsAppGateway {
     this.sendTail = task.catch(() => {});
     return task;
   }
-  async sendOnce({ operationId, groupId, text }, original = null, maximum = 1000, privateRecipient = null) {
+  async sendOnce({ operationId, groupId, text }, original = null, maximum = 1000, privateRecipient = null, mentionId = null) {
     const privateSend = privateRecipient !== null;
     if (!validOperation(operationId) || typeof text !== 'string' || !text.trim() || text.length > maximum
       || (!privateSend && !validGroup(groupId))) throw new GatewayError('invalid_send');
@@ -204,7 +208,7 @@ export class WhatsAppGateway {
     try {
       if (socket === this.socket && epoch === this.epoch && routingEpoch === this.routingEpoch
         && (privateSend || this.activeGroupIds.has(groupId)) && this.status === 'connected') {
-        const messageId = privateSend ? await socket.sendPrivate(privateRecipient, text) : await socket.send(groupId, text);
+        const messageId = privateSend ? await socket.sendPrivate(privateRecipient, text) : await socket.send(groupId, text, mentionId);
         result = { status: 'sent', messageId: typeof messageId === 'string' ? messageId : null };
       }
     } catch { /* An external send failure can be ambiguous. Never retry it automatically. */ }
@@ -280,7 +284,7 @@ export class WhatsAppGateway {
       // Only Application knows whether this sender has an authorized attendance dialog.
       // Trim solely for candidate recognition; preserve the exact text in the callback.
       if (isPrivate ? (!text.trim() || text.length > 300) : (text.length > 100 || (!/^!(?:presenza|aiuto|menu|todo|riepilogo|porto|prendo|fatto|conferma|annulla)(?:\s|$)/i.test(text)
-        && !/^!(?:proponi|preferenze|costo)$/i.test(text.trim())
+        && !/^!(?:proponi|preferenze|costo|random)$/i.test(text.trim())
         && !/^(?:\d{1,2}[/\.\-]\d{1,2}(?:[/\.\-]\d{4})?|\d{1,3}|s[iì]|no)$/i.test(text.trim())))) {
         this.count('commandRejected'); if (isCommand) this.note('comando_scartato', 'non_riconosciuto', isPrivate); continue;
       }
@@ -317,6 +321,7 @@ export class WhatsAppGateway {
         // Private text can only go back to the verified author of this message.
         // Application owns persisted dialog authorization and its five-minute expiry.
         if ((isPrivate && !result.replyPrivately && result.replyText !== null)
+          || (result.replyMentionId !== null && (isPrivate || !/^!random$/i.test(text.trim())))
           || (result.replyPrivately && !isPrivate && !/^!(?:proponi|preferenze|costo)$/i.test(text.trim()))) {
           this.count('callbackFailed'); this.note('sito_non_ha_elaborato', 'risposta_non_ammessa', isPrivate); return;
         }
@@ -330,7 +335,7 @@ export class WhatsAppGateway {
           // every journal await. A new socket or same-group repin cannot adopt it.
           const task = this.sendTail.then(() => this.sendOnce({ operationId: result.replyOperationId,
             groupId, text: result.replyText }, { socket, epoch, routingEpoch }, 2000,
-          result.replyPrivately ? senderIds[0] : null));
+          result.replyPrivately ? senderIds[0] : null, result.replyMentionId));
           this.sendTail = task.catch(() => {});
           await task.catch(() => {});
         }

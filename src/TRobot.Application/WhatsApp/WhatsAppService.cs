@@ -293,13 +293,14 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
         var parts = input.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var command = parts[0].ToLowerInvariant();
         var informational = command is "!aiuto" or "!menu" or "!todo" or "!riepilogo" or "!costo";
+        var random = command == "!random" && parts.Length == 1;
         var operational = command is "!porto" or "!prendo" or "!fatto" or "!conferma";
         var attendanceEdit = parts.Length == 2 && command == "!presenza" && parts[1].Equals("modifica", StringComparison.OrdinalIgnoreCase);
         var attendanceAnswer = command == "!annulla" && parts.Length == 1 || AttendanceCandidate(input.Text);
         // A malformed !presenza (missing or invalid argument) gets a fun informational reply.
         var presenceMisuse = false;
         ParticipationStatus status = default;
-        if (!informational && !operational && !attendanceAnswer && !attendanceEdit)
+        if (!informational && !random && !operational && !attendanceAnswer && !attendanceEdit)
         {
             try { status = AttendanceService.Parse(input.Text); }
             catch (AttendanceValidationException) { if (command != "!presenza") return new(false); presenceMisuse = true; }
@@ -313,6 +314,8 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
         var active = await RequireConnectionByGroup(input.GroupId!, ct);
         if (active?.ActorId is not { } actor) return new(false);
         var eventId = active.EventId;
+        var messageHash = options.Fingerprint("message", input.GroupId + ":" + input.MessageId);
+        var randomMembers = random ? await RandomMembersAsync(active, hashes, messageHash, timestamp, ct) : null;
         return await operations.ChangeAsync(actor, eventId, async token =>
         {
             await RequireAdmin(actor, eventId, token);
@@ -320,17 +323,16 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
             var now = clock.GetUtcNow().UtcDateTime;
             if (connection is null || connection.EventId != eventId || connection.ActorId != actor || connection.GroupId != input.GroupId
                 || !connection.ActivatedAtUtc.HasValue || timestamp < connection.ActivatedAtUtc.Value || timestamp < now.AddSeconds(-120) || timestamp > now.AddSeconds(30)) return new WhatsAppIncomingResult(false);
-            var required = RequiredCommandFeature(command, informational, operational, attendanceAnswer, attendanceEdit, presenceMisuse);
+            var required = random ? WhatsAppFeature.FunReplies : RequiredCommandFeature(command, informational, operational, attendanceAnswer, attendanceEdit, presenceMisuse);
             if (required is { } feature && !connection.Allows(feature)) return new WhatsAppIncomingResult(false);
             var matches = (await store.ListAsync<WhatsAppIdentityAlias>(connection.EventId, token)).Where(x => x.IsActive && hashes.Contains(x.SenderHash)).Select(x => x.PersonId).Distinct().ToArray();
             if (matches.Length != 1) return new WhatsAppIncomingResult(false);
             var participant = await identities.ParticipantAsync(connection.EventId, matches[0], token);
             if (participant is null) return new WhatsAppIncomingResult(false);
-            var messageHash = options.Fingerprint("message", input.GroupId + ":" + input.MessageId);
             var receipt = await identities.ReceiptAsync(connection.EventId, messageHash, token);
             var commandReceipts = await store.ListAsync<WhatsAppCommandReceipt>(connection.EventId, token);
             var informationReceipt = commandReceipts.SingleOrDefault(x => x.MessageHash == messageHash);
-            if (informational || operational || attendanceAnswer || attendanceEdit || presenceMisuse)
+            if (informational || random || operational || attendanceAnswer || attendanceEdit || presenceMisuse)
             {
                 if (receipt is not null) throw new LocalConflictException("Identificativo messaggio già utilizzato per una presenza.");
                 var commandHash = options.Fingerprint("command", input.Text);
@@ -339,6 +341,17 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
                     if (informationReceipt.PersonId != participant.PersonId || informationReceipt.ActorId != actor || informationReceipt.CommandHash != commandHash)
                         throw new LocalConflictException("Identificativo messaggio già elaborato con dati diversi.");
                     return new WhatsAppIncomingResult(true, true);
+                }
+                if (random)
+                {
+                    var randomRecord = new WhatsAppCommandReceipt(connection.EventId, messageHash, commandHash, participant.PersonId, actor, now);
+                    store.Add(randomRecord); operations.Audit(connection.EventId, actor, randomRecord.Id, "WhatsApp", "InformationReceived");
+                    // Over the limit the command is handled silently, like the other fun replies.
+                    if (!await RandomAllowedAsync(connection.EventId, now, token)) { await store.SaveAsync(token); return new WhatsAppIncomingResult(true); }
+                    var (text, mentionId) = await RandomJokeAsync(connection, randomMembers, messageHash, token);
+                    operations.Audit(connection.EventId, actor, randomRecord.Id, "WhatsApp", RandomJokeAction);
+                    await store.SaveAsync(token);
+                    return new WhatsAppIncomingResult(true, ReplyText: text, ReplyOperationId: randomRecord.Id, ReplyMentionId: mentionId);
                 }
                 var funReplies = connection.Allows(WhatsAppFeature.FunReplies);
                 var presenceFun = presenceMisuse && funReplies

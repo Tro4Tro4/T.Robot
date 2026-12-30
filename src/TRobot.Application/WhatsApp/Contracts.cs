@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json.Serialization;
 using TRobot.Application.Local;
 using TRobot.Domain;
 
@@ -38,8 +39,10 @@ public sealed class WhatsAppGatewayRejectedException(string? code) : Exception
     public string? Code { get; } = code;
 }
 public sealed record WhatsAppIncoming(string? GroupId, IReadOnlyList<string> SenderIds, string MessageId, string Text, long TimestampUnixSeconds, bool IsPrivate = false);
+// ReplyMentionId is omitted when null: a gateway without mentions refuses unknown fields.
 public sealed record WhatsAppIncomingResult(bool Handled, bool Duplicate = false, string? Reaction = null,
-    string? ReplyText = null, Guid? ReplyOperationId = null, bool ReplyPrivately = false);
+    string? ReplyText = null, Guid? ReplyOperationId = null, bool ReplyPrivately = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ReplyMentionId = null);
 public sealed record WhatsAppListPreview(Guid EventId, WhatsAppListKind Kind, string GroupId, int ConnectionRevision,
     string GroupName, IReadOnlyList<string> Pages, string Fingerprint, bool Approved);
 public sealed record WhatsAppPage(Event Event, WhatsAppConnection? Connection, IReadOnlyList<LocalPerson> Participants,

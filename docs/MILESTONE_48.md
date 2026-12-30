@@ -1,0 +1,24 @@
+# M48 - Comando !random
+
+Richiesta dell'utente del 30 dicembre 2026: un comando di puro divertimento per il gruppo di Capodanno. `!random` tagga un partecipante a caso con una presa in giro bonaria scelta tra 100 frasi, ciascuna di massimo 50 caratteri.
+
+## Comportamento
+
+- `!random` da solo, nel gruppo autorizzato e da un mittente associato. Con argomenti o in privato è ignorato.
+- Risposta nel gruppo: `🎲 @persona frase`, con menzione vera di WhatsApp.
+- Può uscire chiunque sia nel gruppo e associato a un partecipante, compreso chi scrive. Esclusi gli assenti e i bambini.
+- Massimo 20 frasi ogni 10 minuti per evento; oltre il limite il bot tace. Se nessuno è taggabile o l'elenco dei membri non è leggibile, risponde con un testo fisso senza menzione.
+- Usa la funzione "Risposte spiritose" del pannello WhatsApp, evento per evento. Nei gruppi nuovi è spenta: va attivata per ricevere risposta. Con la funzione attiva la voce compare in `!aiuto`.
+
+## Tecnica
+
+- Il DB conserva solo impronte dei numeri: Application legge i membri dal gateway prima della transazione, solo per mittenti associati e messaggi recenti non ancora elaborati, ne calcola le impronte e restituisce l'identificativo scelto in `ReplyMentionId`. L'identificativo non viene salvato né scritto nei log.
+- Il gateway accetta una menzione solo in risposta a `!random` nel gruppo e solo se il testo la contiene.
+- `ReplyMentionId` è omesso dal JSON quando manca: il gateway precedente rifiuta campi sconosciuti, quindi gli altri comandi restano compatibili con la Web nuova.
+- Scelta riproducibile dal messaggio, ricevuta `WhatsAppCommandReceipt`, audit `RandomJokeSent`. Nessuna migrazione.
+
+Le frasi sono in `src/TRobot.Application/WhatsApp/WhatsAppRandomJokes.cs`.
+
+## Stato
+
+Implementata il 30 dicembre 2026, non rilasciata. Build senza avvisi, 820/820 test .NET, 77/77 test del gateway su Node 24, modello EF allineato, revisione indipendente APPROVED dopo le correzioni. Il rilascio richiede Web e gateway. Menzione non provata su un telefono.

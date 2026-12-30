@@ -24,7 +24,7 @@ async function harness(t, options = {}) {
     const socket = { handlers, sent: [], privateSent: [], reactions: [], closed: 0,
       groups: async () => [{ id: group, name: 'Gruppo sintetico' }, { id: otherGroup, name: 'Altro sintetico' }],
       members: async () => [{ id: '111@lid', alternateIds: ['222@s.whatsapp.net'], label: 'Membro sintetico' }],
-      send: async (id, text) => { socket.sent.push([id, text]); return 'technical-message'; },
+      send: async (id, text, mentionId = null) => { socket.sent.push(mentionId === null ? [id, text] : [id, text, mentionId]); return 'technical-message'; },
       sendPrivate: async (id, text) => { socket.privateSent.push([id, text]); return 'private-technical-message'; },
       react: async (...args) => { socket.reactions.push(args); }, close: () => { socket.closed++; }
     };
@@ -587,7 +587,7 @@ test('Callback reply fields are bounded and typed, mutually exclusive and cannot
     { replyOperationId: 'not-guid' }, { replyOperationId: null }, { replyText: null }, { reaction: '✅' },
     { groupId: otherGroup }, { recipient: '111@s.whatsapp.net' }, { handled: 'true' }, { duplicate: 0 }, { reaction: {} } ])
     assert.throws(() => validateCallback({ ...valid, ...changed }), /callback_invalid/);
-  assert.deepEqual(validateCallback(valid), { ...valid, replyPrivately: false });
+  assert.deepEqual(validateCallback(valid), { ...valid, replyPrivately: false, replyMentionId: null });
 });
 
 test('Callback HTTP response accepts 16 KiB UTF8 and escaped text but rejects overflow', async () => {
@@ -633,6 +633,27 @@ test('Costo replies privately only to the verified group author and rejects argu
     ...['!costo 1', '!costi', '!costo\n1', 'costo'].map((text, i) => incoming('cost-bad-' + i, { message: { conversation: text } }))] });
   await h.gateway.idle();
   assert.equal(payloads.length, 1); assert.equal(socket.privateSent.length, 1);
+});
+
+test('Random mentions one group member only in its own group reply', async t => {
+  const reply = { handled: true, duplicate: false, reaction: null, replyText: '🎲 @333 Frase', replyMentionId: '333@lid' };
+  const payloads = [];
+  const h = await harness(t, { callback: async payload => { payloads.push(payload); return { ...reply, replyOperationId: randomUUID() }; } });
+  await h.ready(); const socket = h.sockets[0];
+  socket.handlers.messages({ type: 'notify', messages: [incoming('random', { message: { conversation: ' !RANDOM ' } })] });
+  await h.gateway.idle();
+  assert.deepEqual(socket.sent, [[group, '🎲 @333 Frase', '333@lid']]); assert.equal(socket.privateSent.length, 0);
+  // Arguments are not forwarded; other commands and private chats can never carry a mention.
+  socket.handlers.messages({ type: 'notify', messages: [
+    ...['!random 1', '!randomico', 'random'].map((text, i) => incoming('random-bad-' + i, { message: { conversation: text } })),
+    incoming('random-help', { message: { conversation: '!aiuto' } }), privateMessage('random-private', '!random')] });
+  await h.gateway.idle();
+  assert.equal(payloads.length, 3); assert.equal(socket.sent.length, 1); assert.equal(socket.privateSent.length, 0);
+  const valid = { ...reply, replyOperationId: randomUUID() };
+  assert.equal(validateCallback(valid).replyMentionId, '333@lid');
+  for (const changed of [{ replyMentionId: group }, { replyMentionId: '333:4@lid' }, { replyMentionId: 333 }, { replyMentionId: '444@lid' },
+    { replyPrivately: true }, { replyText: null, replyOperationId: null }])
+    assert.throws(() => validateCallback({ ...valid, ...changed }), /callback_invalid/);
 });
 
 test('Preferenze replies privately only to the verified group author and suppresses duplicate starts', async t => {

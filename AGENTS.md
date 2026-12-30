@@ -22,6 +22,8 @@ Leggi `PROJECT_CONTEXT.md` (root, analisi verificata sul codice) prima di proget
 
 ## Milestone corrente
 
+Aggiornamento del 30 dicembre 2026, M48: implementato e non rilasciato il comando `!random`, che tagga nel gruppo un partecipante a caso con una frase scherzosa. Richiede il rilascio di Web e gateway e la funzione "Risposte spiritose" attiva per l'evento. Nessuna migrazione. Dettagli in `docs/MILESTONE_48.md`.
+
 Aggiornamento del 29 dicembre 2026, M47: rilasciata su Google la Web `menu-persone-20261229-x64` con migrazione `20261229142638_MealPlanAssignments`, 64 tabelle. I pasti non si votano piu' (modulo `Voting` sospeso, dati conservati): il menu si decide dal portale, con una o piu' persone per piatto. `!menu` mostra nel gruppo piatti e nomi delle persone assegnate, su approvazione esplicita dell'utente, senza approvazione dell'elenco. Dettagli in `docs/MILESTONE_47.md`.
 
 Aggiornamento del 29 dicembre 2026: rilasciate su Google M45 (menu dei pasti dal portale) e M46 (proposte, preferenze e presenza per tutta la famiglia dal portale), solo Web `menu-pasti-20261229-x64`, migrazione `20261226085346_MealPlan`, 63 tabelle. Regola permanente dell'utente: ogni inserimento o conferma possibile dal bot deve essere possibile anche dal portale. Dettagli in `docs/MILESTONE_45.md` e `docs/MILESTONE_46.md`. Lo stesso giorno la Web attiva e' passata a `identity-sicurezza-20261229-x64` (pacchetti e runtime .NET 10.0.16, due vulnerabilita corrette, nessuna migrazione).
