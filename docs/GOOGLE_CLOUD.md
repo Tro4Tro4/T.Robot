@@ -171,9 +171,9 @@ La prova di quella migrazione su copia sintetica era comunque positiva: storia a
 
 ### Stato dopo il rilascio M48 (31 dicembre 2026)
 
-- Web e gateway attivi: `random-20261231b-x64` (commit `236eba0`). DB invariato: `20261229142638_MealPlanAssignments`, 64 tabelle.
+- Web attivo: `random-stop-20261231-x64` (commit `273a3e8`). Gateway attivo: `random-20261231b-x64` (commit `236eba0`). DB invariato: `20261229142638_MealPlanAssignments`, 64 tabelle.
 - `activate`, `verify` e `smoke.py` positivi, `restarts` a zero.
-- Bersaglio di rollback: Web `menu-persone-20261229-x64`, gateway `bender-m42-20261225-x64`.
+- Bersaglio di rollback: Web `random-20261231b-x64`, gateway `bender-m42-20261225-x64`.
 - Eseguito da una macchina senza Python nel PATH: `publish.py` funziona con il Python incluso in Google Cloud SDK (`platform/bundledpython`) e con `.local/dotnet` nel PATH.
 
 ### Accesso dalla macchina di sviluppo

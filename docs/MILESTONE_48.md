@@ -25,4 +25,4 @@ Le frasi sono in `src/TRobot.Application/WhatsApp/WhatsAppRandomJokes.cs`.
 
 Rilasciata su Google il 31 dicembre 2026 su richiesta dell'utente, Web e gateway `random-20261231b-x64`, commit `236eba0`, nessuna migrazione. `activate`, `verify` e `smoke.py` riusciti. 821/821 test .NET, 78/78 test del gateway su Node 24, revisione indipendente APPROVED. "Risposte spiritose" risulta attiva per Capodanno 2027. Non ancora provata dal telefono: nessun messaggio di prova inviato.
 
-Avviso alla diciannovesima risposta e silenzio dopo la ventesima: implementati il 31 dicembre 2026, 822/822 test .NET, non ancora rilasciati. Richiedono solo la Web.
+Avviso alla diciannovesima risposta e silenzio dopo la ventesima: implementati il 31 dicembre 2026, 822/822 test .NET. Rilasciati lo stesso giorno, solo Web `random-stop-20261231-x64`, commit `273a3e8`: `activate`, `verify` e `smoke.py` riusciti.
