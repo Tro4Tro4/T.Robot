@@ -51,8 +51,8 @@ export function extractPlainText(content) {
 }
 
 export class WhatsAppGateway {
-  constructor({ transportFactory, journal, token, callback, now = () => Date.now(), timers = globalThis, log = () => {} }) {
-    Object.assign(this, { transportFactory, journal, token, callback, now, timers, log });
+  constructor({ transportFactory, journal, token, callback, now = () => Date.now(), timers = globalThis, log = () => {}, random = Math.random }) {
+    Object.assign(this, { transportFactory, journal, token, callback, now, timers, log, random });
     this.opened = false; this.logWindow = { until: 0, lines: 0 };
     this.status = 'disconnected'; this.errorCode = null; this.qrDataUrl = null;
     this.activeGroupIds = new Set(); this.unavailableGroupIds = new Set();
@@ -216,6 +216,15 @@ export class WhatsAppGateway {
     catch { return { status: 'uncertain', messageId: null }; }
     return result;
   }
+  // !random arrives by surprise, 30-180 seconds later. Nothing waits for it: a restart in the
+  // meantime drops the joke. After a reconnection it uses the current socket, if the group is still active.
+  sendLater(request, mentionId) {
+    const timer = this.timers.setTimeout(() => {
+      const task = this.sendTail.then(() => this.sendOnce(request, null, 2000, null, mentionId));
+      this.sendTail = task.catch(() => {});
+    }, 30000 + Math.floor(this.random() * 150001));
+    timer.unref?.();
+  }
   digest(value) { return createHmac('sha256', this.token).update(value).digest('hex'); }
   trimCaches(now) {
     for (const [key, expiry] of this.seen) if (expiry <= now) this.seen.delete(key);
@@ -330,12 +339,14 @@ export class WhatsAppGateway {
         else if (isCommand) this.note(result.duplicate ? 'comando_gia_elaborato' : result.handled ? 'comando_elaborato' : 'comando_ignorato_dal_sito', null, isPrivate);
         this.count(result?.handled ? 'callbackHandled' : 'callbackIgnored');
         if (result?.duplicate) this.count('callbackDuplicate');
-        if (result.handled && !result.duplicate && result.replyText !== null) {
+        if (result.handled && !result.duplicate && result.replyMentionId !== null) {
+          this.sendLater({ operationId: result.replyOperationId, groupId, text: result.replyText }, result.replyMentionId);
+        } else if (result.handled && !result.duplicate && result.replyText !== null) {
           // Preserve the originating socket and pin through both the send queue and
           // every journal await. A new socket or same-group repin cannot adopt it.
           const task = this.sendTail.then(() => this.sendOnce({ operationId: result.replyOperationId,
             groupId, text: result.replyText }, { socket, epoch, routingEpoch }, 2000,
-          result.replyPrivately ? senderIds[0] : null, result.replyMentionId));
+          result.replyPrivately ? senderIds[0] : null));
           this.sendTail = task.catch(() => {});
           await task.catch(() => {});
         }

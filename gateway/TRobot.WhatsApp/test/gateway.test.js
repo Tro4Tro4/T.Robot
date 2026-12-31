@@ -638,10 +638,15 @@ test('Costo replies privately only to the verified group author and rejects argu
 test('Random mentions one group member only in its own group reply', async t => {
   const reply = { handled: true, duplicate: false, reaction: null, replyText: '🎲 @333 Frase', replyMentionId: '333@lid' };
   const payloads = [];
-  const h = await harness(t, { callback: async payload => { payloads.push(payload); return { ...reply, replyOperationId: randomUUID() }; } });
+  let chance = 0;
+  const h = await harness(t, { random: () => chance,
+    callback: async payload => { payloads.push(payload); return { ...reply, replyOperationId: randomUUID() }; } });
   await h.ready(); const socket = h.sockets[0];
   socket.handlers.messages({ type: 'notify', messages: [incoming('random', { message: { conversation: ' !RANDOM ' } })] });
   await h.gateway.idle();
+  // Sent only when the timer fires; other commands are not held back in the meantime.
+  assert.equal(socket.sent.length, 0); assert.equal(h.scheduled.length, 1); assert.equal(h.scheduled[0].delay, 30000);
+  h.scheduled[0].action(); await h.gateway.sendTail;
   assert.deepEqual(socket.sent, [[group, '🎲 @333 Frase', '333@lid']]); assert.equal(socket.privateSent.length, 0);
   // Arguments are not forwarded; other commands and private chats can never carry a mention.
   socket.handlers.messages({ type: 'notify', messages: [
@@ -649,6 +654,13 @@ test('Random mentions one group member only in its own group reply', async t => 
     incoming('random-help', { message: { conversation: '!aiuto' } }), privateMessage('random-private', '!random')] });
   await h.gateway.idle();
   assert.equal(payloads.length, 3); assert.equal(socket.sent.length, 1); assert.equal(socket.privateSent.length, 0);
+  assert.equal(h.scheduled.length, 1);
+  // Longest delay; a group deactivated while waiting receives nothing.
+  chance = 0.9999999;
+  socket.handlers.messages({ type: 'notify', messages: [incoming('random-late', { message: { conversation: '!random' } })] });
+  await h.gateway.idle(); assert.equal(h.scheduled[1].delay, 180000);
+  await h.gateway.setGroups([otherGroup]); h.scheduled[1].action(); await h.gateway.sendTail;
+  assert.equal(socket.sent.length, 1);
   const valid = { ...reply, replyOperationId: randomUUID() };
   assert.equal(validateCallback(valid).replyMentionId, '333@lid');
   for (const changed of [{ replyMentionId: group }, { replyMentionId: '333:4@lid' }, { replyMentionId: 333 }, { replyMentionId: '444@lid' },

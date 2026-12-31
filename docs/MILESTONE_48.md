@@ -6,6 +6,7 @@ Richiesta dell'utente del 30 dicembre 2026: un comando di puro divertimento per 
 
 - `!random` da solo, nel gruppo autorizzato e da un mittente associato. Con argomenti o in privato è ignorato.
 - Risposta nel gruppo: `@persona frase`, con menzione vera di WhatsApp.
+- La frase arriva dopo un ritardo casuale tra 30 e 180 secondi (richiesta dell'utente del 31 dicembre), senza conferme immediate e senza bloccare gli altri comandi. L'attesa è solo in memoria nel gateway: un riavvio nel frattempo fa perdere la battuta. Il testo fisso senza menzione parte subito.
 - Può uscire chiunque sia nel gruppo e associato a un partecipante, compreso chi scrive. Esclusi gli assenti e i bambini.
 - Massimo 20 frasi ogni 10 minuti per evento; oltre il limite il bot tace. Se nessuno è taggabile o l'elenco dei membri non è leggibile, risponde con un testo fisso senza menzione.
 - Usa la funzione "Risposte spiritose" del pannello WhatsApp, evento per evento. Nei gruppi nuovi è spenta: va attivata per ricevere risposta. Con la funzione attiva la voce compare in `!aiuto`.

@@ -21,7 +21,7 @@ public sealed partial class WhatsAppService
         "Anche il tuo navigatore si è arreso: \"tra 200 metri, fai un po' come ti pare\" 🗺️🤷",
         "Se la pigrizia fosse uno sport, arriveresti tardi anche alla premiazione 🏅😴",
         "Hai la grinta di un bradipo in ferie, dopo pranzo, sull'amaca 🦥🌴",
-        "Sei il lunedì mattina delle persone. Senza caffè e con la pioggia ☕🌧️",
+        "Sei il lunedì mattina, senza caffè e con la pioggia ☕🌧️",
         "Il tuo neurone ha messo un annuncio: \"cercasi collega, anche part-time\" 🧠📢",
         "Persino l'eco, quando parli tu, finge di non essere in casa 🏔️🙉",
         "Sei come il Wi-Fi in montagna: ti vediamo, ma non funzioni mai 📶🏔️",
