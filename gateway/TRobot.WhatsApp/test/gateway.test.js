@@ -668,6 +668,15 @@ test('Random mentions one group member only in its own group reply', async t => 
     assert.throws(() => validateCallback({ ...valid, ...changed }), /callback_invalid/);
 });
 
+test('Random that backfires on its own sender is sent immediately', async t => {
+  const h = await harness(t, { callback: async () => ({ handled: true, duplicate: false, reaction: null,
+    replyText: '@222 Frase', replyMentionId: '222@s.whatsapp.net', replyOperationId: randomUUID() }) });
+  await h.ready();
+  h.sockets[0].handlers.messages({ type: 'notify', messages: [incoming('random-self', { message: { conversation: '!random' } })] });
+  await h.gateway.idle();
+  assert.deepEqual(h.sockets[0].sent, [[group, '@222 Frase', '222@s.whatsapp.net']]); assert.equal(h.scheduled.length, 0);
+});
+
 test('Preferenze replies privately only to the verified group author and suppresses duplicate starts', async t => {
   const payloads = []; const operationId = randomUUID();
   const h = await harness(t, { callback: async payload => {

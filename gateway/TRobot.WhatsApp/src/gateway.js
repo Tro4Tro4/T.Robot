@@ -216,7 +216,7 @@ export class WhatsAppGateway {
     catch { return { status: 'uncertain', messageId: null }; }
     return result;
   }
-  // !random arrives by surprise, 30-180 seconds later. Nothing waits for it: a restart in the
+  // !random arrives by surprise, 30-180 seconds later, unless it backfires on its own sender. Nothing waits for it: a restart in the
   // meantime drops the joke. After a reconnection it uses the current socket, if the group is still active.
   sendLater(request, mentionId) {
     const timer = this.timers.setTimeout(() => {
@@ -339,14 +339,14 @@ export class WhatsAppGateway {
         else if (isCommand) this.note(result.duplicate ? 'comando_gia_elaborato' : result.handled ? 'comando_elaborato' : 'comando_ignorato_dal_sito', null, isPrivate);
         this.count(result?.handled ? 'callbackHandled' : 'callbackIgnored');
         if (result?.duplicate) this.count('callbackDuplicate');
-        if (result.handled && !result.duplicate && result.replyMentionId !== null) {
+        if (result.handled && !result.duplicate && result.replyMentionId !== null && !senderIds.includes(result.replyMentionId)) {
           this.sendLater({ operationId: result.replyOperationId, groupId, text: result.replyText }, result.replyMentionId);
         } else if (result.handled && !result.duplicate && result.replyText !== null) {
           // Preserve the originating socket and pin through both the send queue and
           // every journal await. A new socket or same-group repin cannot adopt it.
           const task = this.sendTail.then(() => this.sendOnce({ operationId: result.replyOperationId,
             groupId, text: result.replyText }, { socket, epoch, routingEpoch }, 2000,
-          result.replyPrivately ? senderIds[0] : null));
+          result.replyPrivately ? senderIds[0] : null, result.replyMentionId));
           this.sendTail = task.catch(() => {});
           await task.catch(() => {});
         }

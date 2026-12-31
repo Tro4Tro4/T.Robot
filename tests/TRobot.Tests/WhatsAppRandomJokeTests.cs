@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,11 +20,43 @@ public sealed partial class WhatsAppIntegrationTests
         return person;
     }
 
+    private static bool RandomBackfires(string messageId)
+    {
+        var hash = Options().Fingerprint("message", Group + ":" + messageId);
+        return uint.Parse(Options().Fingerprint("random-sender", hash)[..8], NumberStyles.HexNumber, CultureInfo.InvariantCulture) % 100 < 5;
+    }
+
+    [Fact]
+    public async Task RandomBackfiresOnTheSenderInFivePercentOfMessagesWithDedicatedTexts()
+    {
+        Assert.InRange(Enumerable.Range(0, 10000).Count(i => RandomBackfires("rate-" + i)), 400, 600);
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var gateway = new FakeGateway(); var service = Service(p, gateway, new Clock()); var sender = await Activate(p, f, service);
+        var db = p.GetRequiredService<TRobotDbContext>();
+        var others = Enumerable.Range(0, 8).Select(i => "other" + i).ToArray();
+        foreach (var user in others) RandomPerson(db, f.EventId, user, ParticipationStatus.Confirmed);
+        await db.SaveChangesAsync();
+        gateway.AvailableMembers = [new(Sender, [Alternate], "A"), .. others.Select(x => new GatewayMember(x + "@lid", [], x))];
+        foreach (var id in Enumerable.Range(0, 10000).Select(i => "back-" + i).Where(RandomBackfires).Take(3))
+        {
+            var reply = await service.IncomingAsync(Incoming("!random", id));
+            Assert.Equal(Sender, reply.ReplyMentionId);
+            Assert.Contains(reply.ReplyText![("@" + Sender.Split('@')[0] + " ").Length..], WhatsAppService.RandomSenderTexts);
+        }
+        // Chi scrive ma risulta assente resta escluso anche in questo caso.
+        (await db.EventParticipants.SingleAsync(x => x.PersonId == sender)).ChangeStatus(ParticipationStatus.Absent, Now);
+        await db.SaveChangesAsync();
+        var absent = await service.IncomingAsync(Incoming("!random", Enumerable.Range(0, 10000).Select(i => "away-" + i).First(RandomBackfires)));
+        Assert.NotEqual(Sender, absent.ReplyMentionId); Assert.DoesNotContain("!random", absent.ReplyText);
+    }
+
     [Fact]
     public void RandomTextsAreOneHundredDistinctAndAtMostOneHundredCharacters()
     {
         Assert.Equal(100, WhatsAppService.RandomJokeTexts.Count); Assert.Equal(100, WhatsAppService.RandomJokeTexts.Distinct().Count());
-        Assert.All(WhatsAppService.RandomJokeTexts, text =>
+        Assert.Equal(20, WhatsAppService.RandomSenderTexts.Distinct().Count());
+        Assert.All(WhatsAppService.RandomSenderTexts, text => Assert.Contains("!random", text));
+        Assert.All(WhatsAppService.RandomJokeTexts.Concat(WhatsAppService.RandomSenderTexts), text =>
         {
             Assert.InRange(text.Length, 1, WhatsAppService.RandomTextMaxLength);
             Assert.DoesNotContain(((char)0x2014).ToString(), text); Assert.DoesNotContain("@", text); Assert.DoesNotContain("\n", text);
@@ -49,11 +82,13 @@ public sealed partial class WhatsAppIntegrationTests
         {
             var reply = await service.IncomingAsync(Incoming("!RANDOM", "random-" + i));
             Assert.True(reply.Handled); Assert.False(reply.ReplyPrivately); Assert.NotNull(reply.ReplyOperationId);
+            Assert.Equal(RandomBackfires("random-" + i), reply.ReplyMentionId == Sender);
             var prefix = "@" + reply.ReplyMentionId!.Split('@')[0] + " ";
-            Assert.StartsWith(prefix, reply.ReplyText); Assert.Contains(reply.ReplyText![prefix.Length..], WhatsAppService.RandomJokeTexts);
+            Assert.StartsWith(prefix, reply.ReplyText); Assert.Contains(reply.ReplyText![prefix.Length..], WhatsAppService.RandomJokeTexts.Concat(WhatsAppService.RandomSenderTexts));
             seen.Add(reply.ReplyMentionId); phrases.Add(reply.ReplyText[prefix.Length..]);
         }
         Assert.Subset(new HashSet<string> { Sender, "adult@lid", "undecided@lid" }, seen);
+        Assert.Superset(new HashSet<string> { "adult@lid", "undecided@lid" }, seen);
         Assert.True(seen.Count > 1); Assert.True(phrases.Count > 1);
         // Duplicati e messaggi oltre il limite non interrogano il gateway.
         var reads = gateway.MemberReads;

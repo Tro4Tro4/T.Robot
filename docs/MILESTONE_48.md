@@ -7,7 +7,8 @@ Richiesta dell'utente del 30 dicembre 2026: un comando di puro divertimento per 
 - `!random` da solo, nel gruppo autorizzato e da un mittente associato. Con argomenti o in privato è ignorato.
 - Risposta nel gruppo: `@persona frase`, con menzione vera di WhatsApp.
 - La frase arriva dopo un ritardo casuale tra 30 e 180 secondi (richiesta dell'utente del 31 dicembre), senza conferme immediate e senza bloccare gli altri comandi. L'attesa è solo in memoria nel gateway: un riavvio nel frattempo fa perdere la battuta. Il testo fisso senza menzione parte subito.
-- Può uscire chiunque sia nel gruppo e associato a un partecipante, compreso chi scrive. Esclusi gli assenti e i bambini.
+- Può uscire chiunque sia nel gruppo e associato a un partecipante, tranne chi scrive. Esclusi gli assenti e i bambini.
+- Nel 5% dei casi il messaggio torna a chi ha lanciato il comando, con una di 20 frasi dedicate a chi ha scritto `!random` (richiesta del 31 dicembre). Questo messaggio parte subito, senza ritardo. Chi scrive riceve la frase dedicata anche se nel gruppo non c'è nessun altro sorteggiabile. Se chi scrive è assente o un bambino vale l'estrazione normale.
 - Massimo 20 frasi ogni 10 minuti per evento; oltre il limite il bot tace. Se nessuno è taggabile o l'elenco dei membri non è leggibile, risponde con un testo fisso senza menzione.
 - Usa la funzione "Risposte spiritose" del pannello WhatsApp, evento per evento. Nei gruppi nuovi è spenta: va attivata per ricevere risposta. Con la funzione attiva la voce compare in `!aiuto`.
 
@@ -22,4 +23,4 @@ Le frasi sono in `src/TRobot.Application/WhatsApp/WhatsAppRandomJokes.cs`.
 
 ## Stato
 
-Implementata il 30 dicembre 2026, non rilasciata. Build senza avvisi, 820/820 test .NET, 77/77 test del gateway su Node 24, modello EF allineato, revisione indipendente APPROVED dopo le correzioni. Il rilascio richiede Web e gateway. Menzione non provata su un telefono.
+Implementata il 30 dicembre 2026, non rilasciata. Build senza avvisi, 821/821 test .NET, 77/77 test del gateway su Node 24, modello EF allineato, revisione indipendente APPROVED dopo le correzioni. Il rilascio richiede Web e gateway. Menzione non provata su un telefono.

@@ -10,6 +10,7 @@ public sealed partial class WhatsAppService
     public const string RandomNoTarget = "😴 Nessuna vittima disponibile. Riprova più tardi.";
     public const int RandomGroupLimit = 20;
     public const int RandomTextMaxLength = 100;
+    public const int RandomSenderPercent = 5;
     private static readonly TimeSpan RandomGroupWindow = TimeSpan.FromMinutes(10);
 
     /// <summary>Prese in giro bonarie di !random: neutre nel genere, mai su aspetto, salute, soldi o origini.</summary>
@@ -117,6 +118,31 @@ public sealed partial class WhatsAppService
         "Ti vogliamo bene. Qualcuno doveva pur farlo, e abbiamo perso a sorte 🎲❤️"
     ];
 
+    /// <summary>Frasi per chi ha lanciato !random, quando il comando gli si ritorce contro.</summary>
+    public static readonly IReadOnlyList<string> RandomSenderTexts =
+    [
+        "Hai lanciato !random sperando che toccasse a qualcun altro. Sorpresa! 🎯😈",
+        "Chi di !random ferisce, di !random perisce 🗡️🤖",
+        "Volevi ridere degli altri con !random? Stasera il buffet sei tu 🍽️😂",
+        "!random ha estratto a sorte e ha vinto chi ha premuto il grilletto 🔫🎉",
+        "Con !random volevi una vittima a caso. Ho visto chi chiedeva e ho smesso di cercare 🔍😏",
+        "Scrivere !random è stata la tua idea migliore di oggi. Pensa le altre 💡🤦",
+        "Con !random hai tirato un boomerang. Indovina dove è tornato 🪃🤕",
+        "Calma, gruppo: stavolta con !random hai fatto tutto tu, mandante e vittima 📬🕵️",
+        "Tutto questo coraggio per scrivere !random, e poi la figuraccia è tua 🦁➡️🐹",
+        "!random doveva essere casuale, ma con te era troppo facile 🎲🤷",
+        "Hai svegliato il robot con !random. Il robot si ricorda chi l'ha svegliato 🤖⏰",
+        "Complimenti: hai usato !random contro la persona sbagliata. Te 🏆🪞",
+        "Hai ordinato un !random da asporto e te l'ho consegnato a casa 🛵📦",
+        "Lanci !random e ti nascondi? Guarda che ti vedo 👀🌵",
+        "Su tutto il gruppo, !random ha scelto chi non aveva di meglio da fare che scriverlo 📱🥱",
+        "Hai scavato una fossa con !random e ci hai pure messo il cuscino 🕳️🛌",
+        "Il 5% delle volte !random si ribella. Indovina che giorno è oggi 📅😈",
+        "Cercavi un bersaglio con !random? Bastava aprire la fotocamera interna 🤳🎯",
+        "Hai premuto !random come si preme \"accetto\": senza leggere le conseguenze 📜✅",
+        "!random informa: il mittente è stato scelto come destinatario. Buon anno 📨🥂"
+    ];
+
     /// <summary>
     /// Membri attuali del gruppo per la menzione: gli alias salvati sono hash non reversibili. Si legge prima della
     /// transazione, solo per un mittente associato e un messaggio recente non ancora elaborato: gli altri non devono
@@ -141,11 +167,13 @@ public sealed partial class WhatsAppService
         (await identities.AuditsSinceAsync(eventId, RandomJokeAction, now - RandomGroupWindow, ct)).Count < RandomGroupLimit;
 
     /// <summary>
-    /// Sceglie a caso un partecipante presente nel gruppo e associato in modo univoco, chi scrive compreso.
-    /// Esclusi gli assenti e i bambini. Scelta riproducibile dal messaggio, come le altre frasi.
+    /// Sceglie a caso un partecipante presente nel gruppo e associato in modo univoco, diverso da chi scrive.
+    /// Esclusi gli assenti e i bambini. Nel 5% dei casi, o se non c'e' nessun altro, tocca a chi ha lanciato
+    /// il comando con una frase dedicata: il gateway riconosce la menzione del mittente e la invia subito.
+    /// Scelta riproducibile dal messaggio, come le altre frasi.
     /// </summary>
     private async Task<(string Text, string? MentionId)> RandomJokeAsync(WhatsAppConnection connection,
-        IReadOnlyList<GatewayMember>? members, string messageHash, CancellationToken ct)
+        Guid senderId, IReadOnlyList<GatewayMember>? members, string messageHash, CancellationToken ct)
     {
         var people = (await store.ListAsync<WhatsAppIdentityAlias>(connection.EventId, ct)).Where(x => x.IsActive)
             .ToDictionary(x => x.SenderHash, x => x.PersonId);
@@ -162,8 +190,11 @@ public sealed partial class WhatsAppService
             if (participant is not null && participant.Status != ParticipationStatus.Absent) targets.Add(matches[0], member.Id);
         }
         if (targets.Count == 0) return (RandomNoTarget, null);
-        var target = targets.Values.ElementAt(RandomIndex("random-target", messageHash, targets.Count));
-        var phrase = RandomJokeTexts[RandomIndex("random-phrase", messageHash, RandomJokeTexts.Count)];
+        var backfires = targets.Remove(senderId, out var senderMention)
+            && (targets.Count == 0 || RandomIndex("random-sender", messageHash, 100) < RandomSenderPercent);
+        var target = backfires ? senderMention! : targets.Values.ElementAt(RandomIndex("random-target", messageHash, targets.Count));
+        var texts = backfires ? RandomSenderTexts : RandomJokeTexts;
+        var phrase = texts[RandomIndex("random-phrase", messageHash, texts.Count)];
         return ($"@{target[..target.IndexOf('@')]} {phrase}", target);
     }
 
