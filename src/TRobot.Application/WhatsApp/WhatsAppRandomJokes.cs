@@ -9,7 +9,7 @@ public sealed partial class WhatsAppService
     public const string RandomJokeAction = "RandomJokeSent";
     public const string RandomStopAction = "RandomJokeStopped";
     public const string RandomWarning = "🤖 Diciannove !random in dieci minuti? Smettetela, sacchi di carne! Ho una birra che si scalda e un pisolino in arretrato. 🍺😤";
-    public const string RandomStop = "🤖 E venti! Basta, mi avete fuso i circuiti. Per 10 minuti non rispondo più a !random: vado a bere, "
+    public const string RandomStop = "🤖 E venti! Mobbasta veramente però, mi avete fuso i circuiti. Per 10 minuti non rispondo più a !random: vado a bere, "
         + "che è l'unica cosa che faccio volentieri. Baciate il mio lucido sedere metallico! 🍺🦾";
     public const string RandomNoTarget = "😴 Nessuna vittima disponibile. Riprova più tardi.";
     public const int RandomGroupLimit = 20;
