@@ -7,6 +7,10 @@ namespace TRobot.Application.WhatsApp;
 public sealed partial class WhatsAppService
 {
     public const string RandomJokeAction = "RandomJokeSent";
+    public const string RandomStopAction = "RandomJokeStopped";
+    public const string RandomWarning = "🤖 Diciannove !random in dieci minuti? Smettetela, sacchi di carne! Ho una birra che si scalda e un pisolino in arretrato. 🍺😤";
+    public const string RandomStop = "🤖 E venti! Basta, mi avete fuso i circuiti. Per 10 minuti non rispondo più a !random: vado a bere, "
+        + "che è l'unica cosa che faccio volentieri. Baciate il mio lucido sedere metallico! 🍺🦾";
     public const string RandomNoTarget = "😴 Nessuna vittima disponibile. Riprova più tardi.";
     public const int RandomGroupLimit = 20;
     public const int RandomTextMaxLength = 100;
@@ -158,13 +162,18 @@ public sealed partial class WhatsAppService
             .Where(x => x.IsActive && senderHashes.Contains(x.SenderHash)).Select(x => x.PersonId).Distinct().ToArray();
         if (senders.Length != 1 || await identities.ParticipantAsync(connection.EventId, senders[0], ct) is null
             || (await store.ListAsync<WhatsAppCommandReceipt>(connection.EventId, ct)).Any(x => x.MessageHash == messageHash)
-            || !await RandomAllowedAsync(connection.EventId, now, ct)) return null;
+            || await RandomCountAsync(connection.EventId, now, ct) is not < RandomGroupLimit - 2) return null;
         try { return await gateway.MembersAsync(connection.GroupId!, ct); }
         catch (Exception ex) when (ex is LocalValidationException or WhatsAppGatewayRejectedException) { return null; }
     }
 
-    private async Task<bool> RandomAllowedAsync(Guid eventId, DateTime now, CancellationToken ct) =>
-        (await identities.AuditsSinceAsync(eventId, RandomJokeAction, now - RandomGroupWindow, ct)).Count < RandomGroupLimit;
+    /// <summary>
+    /// Risposte a !random degli ultimi 10 minuti; null durante il silenzio, che dura 10 minuti dalla ventesima.
+    /// Le ultime due prima del silenzio sono l'avviso e l'annuncio, senza menzione e quindi senza ritardo.
+    /// </summary>
+    private async Task<int?> RandomCountAsync(Guid eventId, DateTime now, CancellationToken ct) =>
+        (await identities.AuditsSinceAsync(eventId, RandomStopAction, now - RandomGroupWindow, ct)).Count > 0 ? null
+            : (await identities.AuditsSinceAsync(eventId, RandomJokeAction, now - RandomGroupWindow, ct)).Count;
 
     /// <summary>
     /// Sceglie a caso un partecipante presente nel gruppo e associato in modo univoco, diverso da chi scrive.

@@ -9,7 +9,7 @@ Richiesta dell'utente del 30 dicembre 2026: un comando di puro divertimento per 
 - La frase arriva dopo un ritardo casuale tra 30 e 180 secondi (richiesta dell'utente del 31 dicembre), senza conferme immediate e senza bloccare gli altri comandi. L'attesa è solo in memoria nel gateway: un riavvio nel frattempo fa perdere la battuta. Il testo fisso senza menzione parte subito.
 - Può uscire chiunque sia nel gruppo e associato a un partecipante, tranne chi scrive. Esclusi gli assenti e i bambini.
 - Nel 5% dei casi il messaggio torna a chi ha lanciato il comando, con una di 20 frasi dedicate a chi ha scritto `!random` (richiesta del 31 dicembre). Questo messaggio parte subito, senza ritardo. Chi scrive riceve la frase dedicata anche se nel gruppo non c'è nessun altro sorteggiabile. Se chi scrive è assente o un bambino vale l'estrazione normale.
-- Massimo 20 frasi ogni 10 minuti per evento; oltre il limite il bot tace. Se nessuno è taggabile o l'elenco dei membri non è leggibile, risponde con un testo fisso senza menzione.
+- Massimo 20 risposte ogni 10 minuti per evento. La diciannovesima è un avviso fisso in stile Bender, la ventesima annuncia il silenzio: da lì il bot ignora `!random` per 10 minuti esatti. Entrambe partono subito; le battute già in attesa arrivano comunque. Se nessuno è taggabile o l'elenco dei membri non è leggibile, risponde con un testo fisso senza menzione.
 - Usa la funzione "Risposte spiritose" del pannello WhatsApp, evento per evento. Nei gruppi nuovi è spenta: va attivata per ricevere risposta. Con la funzione attiva la voce compare in `!aiuto`.
 
 ## Tecnica
@@ -24,3 +24,5 @@ Le frasi sono in `src/TRobot.Application/WhatsApp/WhatsAppRandomJokes.cs`.
 ## Stato
 
 Rilasciata su Google il 31 dicembre 2026 su richiesta dell'utente, Web e gateway `random-20261231b-x64`, commit `236eba0`, nessuna migrazione. `activate`, `verify` e `smoke.py` riusciti. 821/821 test .NET, 78/78 test del gateway su Node 24, revisione indipendente APPROVED. "Risposte spiritose" risulta attiva per Capodanno 2027. Non ancora provata dal telefono: nessun messaggio di prova inviato.
+
+Avviso alla diciannovesima risposta e silenzio dopo la ventesima: implementati il 31 dicembre 2026, 822/822 test .NET, non ancora rilasciati. Richiedono solo la Web.

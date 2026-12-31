@@ -78,7 +78,7 @@ public sealed partial class WhatsAppIntegrationTests
         gateway.AvailableMembers = [new(Sender, [Alternate], "A"), .. new[] { "adult", "undecided", "absent", "child", "unmapped" }
             .Select(x => new GatewayMember(x + "@lid", [], x))];
         var seen = new HashSet<string>(); var phrases = new HashSet<string>();
-        for (var i = 0; i < WhatsAppService.RandomGroupLimit; i++)
+        for (var i = 0; i < WhatsAppService.RandomGroupLimit - 2; i++)
         {
             var reply = await service.IncomingAsync(Incoming("!RANDOM", "random-" + i));
             Assert.True(reply.Handled); Assert.False(reply.ReplyPrivately); Assert.NotNull(reply.ReplyOperationId);
@@ -90,12 +90,32 @@ public sealed partial class WhatsAppIntegrationTests
         Assert.Subset(new HashSet<string> { Sender, "adult@lid", "undecided@lid" }, seen);
         Assert.Superset(new HashSet<string> { "adult@lid", "undecided@lid" }, seen);
         Assert.True(seen.Count > 1); Assert.True(phrases.Count > 1);
+        // Diciannovesimo e ventesimo: testi fissi senza menzione, poi silenzio.
+        foreach (var (id, text) in new[] { ("random-19", WhatsAppService.RandomWarning), ("random-20", WhatsAppService.RandomStop) })
+        {
+            var notice = await service.IncomingAsync(Incoming("!random", id));
+            Assert.Equal(text, notice.ReplyText); Assert.Null(notice.ReplyMentionId); Assert.NotNull(notice.ReplyOperationId);
+        }
         // Duplicati e messaggi oltre il limite non interrogano il gateway.
         var reads = gateway.MemberReads;
         Assert.Equal(new WhatsAppIncomingResult(true, true), await service.IncomingAsync(Incoming("!RANDOM", "random-0")));
         Assert.Equal(new WhatsAppIncomingResult(true), await service.IncomingAsync(Incoming("!random", "random-over")));
         Assert.Equal(reads, gateway.MemberReads);
         Assert.Equal(WhatsAppService.RandomGroupLimit, await db.Set<LocalAudit>().CountAsync(x => x.Action == WhatsAppService.RandomJokeAction));
+    }
+
+    [Fact]
+    public async Task RandomStaysSilentForTenMinutesFromTheTwentiethReply()
+    {
+        await using var f = new LocalWebFactory(); using var scope = f.Services.CreateScope(); var p = scope.ServiceProvider;
+        var clock = new Clock(); var service = Service(p, new FakeGateway(), clock); await Activate(p, f, service);
+        async Task<string?> Ask(string id) => (await service.IncomingAsync(At(Incoming("!random", id), clock))).ReplyText;
+        for (var i = 1; i < WhatsAppService.RandomGroupLimit; i++) await Ask("early-" + i);
+        clock.Utc = Now.AddMinutes(5); Assert.Equal(WhatsAppService.RandomStop, await Ask("twentieth"));
+        // Le prime 19 sono uscite dalla finestra, ma il silenzio annunciato vale ancora.
+        clock.Utc = Now.AddMinutes(14).AddSeconds(59); Assert.Null(await Ask("silent"));
+        clock.Utc = Now.AddMinutes(15).AddSeconds(1); Assert.StartsWith("@", await Ask("again"));
+        Assert.All(new[] { WhatsAppService.RandomWarning, WhatsAppService.RandomStop }, x => Assert.DoesNotContain(((char)0x2014).ToString(), x));
     }
 
     [Fact]

@@ -346,9 +346,12 @@ public sealed partial class WhatsAppService(ILocalStore store, IWhatsAppStore id
                 {
                     var randomRecord = new WhatsAppCommandReceipt(connection.EventId, messageHash, commandHash, participant.PersonId, actor, now);
                     store.Add(randomRecord); operations.Audit(connection.EventId, actor, randomRecord.Id, "WhatsApp", "InformationReceived");
-                    // Over the limit the command is handled silently, like the other fun replies.
-                    if (!await RandomAllowedAsync(connection.EventId, now, token)) { await store.SaveAsync(token); return new WhatsAppIncomingResult(true); }
-                    var (text, mentionId) = await RandomJokeAsync(connection, participant.PersonId, randomMembers, messageHash, token);
+                    // After the stop announcement the command is handled silently, like the other fun replies.
+                    if (await RandomCountAsync(connection.EventId, now, token) is not { } sent) { await store.SaveAsync(token); return new WhatsAppIncomingResult(true); }
+                    var stop = sent >= RandomGroupLimit - 1;
+                    var (text, mentionId) = stop ? (RandomStop, null) : sent == RandomGroupLimit - 2 ? (RandomWarning, null)
+                        : await RandomJokeAsync(connection, participant.PersonId, randomMembers, messageHash, token);
+                    if (stop) operations.Audit(connection.EventId, actor, randomRecord.Id, "WhatsApp", RandomStopAction);
                     operations.Audit(connection.EventId, actor, randomRecord.Id, "WhatsApp", RandomJokeAction);
                     await store.SaveAsync(token);
                     return new WhatsAppIncomingResult(true, ReplyText: text, ReplyOperationId: randomRecord.Id, ReplyMentionId: mentionId);
