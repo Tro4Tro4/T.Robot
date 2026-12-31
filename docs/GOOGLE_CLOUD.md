@@ -169,6 +169,13 @@ La prova di quella migrazione su copia sintetica era comunque positiva: storia a
 - `activate`, `verify` e `smoke.py` positivi, `restarts` a zero. La pagina `/MealVoting` risponde 404: voto sospeso.
 - Bersaglio di rollback: Web `identity-sicurezza-20261229-x64`.
 
+### Stato dopo il rilascio M48 (31 dicembre 2026)
+
+- Web e gateway attivi: `random-20261231b-x64` (commit `236eba0`). DB invariato: `20261229142638_MealPlanAssignments`, 64 tabelle.
+- `activate`, `verify` e `smoke.py` positivi, `restarts` a zero.
+- Bersaglio di rollback: Web `menu-persone-20261229-x64`, gateway `bender-m42-20261225-x64`.
+- Eseguito da una macchina senza Python nel PATH: `publish.py` funziona con il Python incluso in Google Cloud SDK (`platform/bundledpython`) e con `.local/dotnet` nel PATH.
+
 ### Accesso dalla macchina di sviluppo
 
 Configurati il 10 dicembre 2026: Cloud SDK 595.0.0 installato con winget (`%LOCALAPPDATA%\Google\Cloud SDK`), login con l'account del progetto, chiave `~/.ssh/google_compute_engine` generata da `gcloud compute ssh` e registrata nei metadati, utente SSH `andre` con `sudo -n`. `.local/gcp/host.json` (non versionato) contiene host, utente, chiave e `known_hosts`; la chiave host ED25519 e stata confrontata con `ssh-keyscan` e coincide con la fingerprint documentata.

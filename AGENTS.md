@@ -22,7 +22,7 @@ Leggi `PROJECT_CONTEXT.md` (root, analisi verificata sul codice) prima di proget
 
 ## Milestone corrente
 
-Aggiornamento del 30 dicembre 2026, M48: implementato e non rilasciato il comando `!random`, che tagga nel gruppo un partecipante a caso con una frase scherzosa. Richiede il rilascio di Web e gateway e la funzione "Risposte spiritose" attiva per l'evento. Nessuna migrazione. Dettagli in `docs/MILESTONE_48.md`.
+Aggiornamento del 31 dicembre 2026, M48: rilasciati su Google Web e gateway `random-20261231b-x64` (commit `236eba0`) con il comando `!random`, che tagga nel gruppo un partecipante a caso con una frase scherzosa dopo 30-180 secondi; nel 5% dei casi la battuta torna subito a chi lo ha lanciato. Usa la funzione "Risposte spiritose" dell'evento. Nessuna migrazione, DB a 64 tabelle. Dettagli in `docs/MILESTONE_48.md`.
 
 Aggiornamento del 29 dicembre 2026, M47: rilasciata su Google la Web `menu-persone-20261229-x64` con migrazione `20261229142638_MealPlanAssignments`, 64 tabelle. I pasti non si votano piu' (modulo `Voting` sospeso, dati conservati): il menu si decide dal portale, con una o piu' persone per piatto. `!menu` mostra nel gruppo piatti e nomi delle persone assegnate, su approvazione esplicita dell'utente, senza approvazione dell'elenco. Dettagli in `docs/MILESTONE_47.md`.
 
