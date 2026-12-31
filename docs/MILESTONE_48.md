@@ -1,11 +1,11 @@
 # M48 - Comando !random
 
-Richiesta dell'utente del 30 dicembre 2026: un comando di puro divertimento per il gruppo di Capodanno. `!random` tagga un partecipante a caso con una presa in giro bonaria scelta tra 100 frasi, ciascuna di massimo 50 caratteri.
+Richiesta dell'utente del 30 dicembre 2026: un comando di puro divertimento per il gruppo di Capodanno. `!random` tagga un partecipante a caso con una presa in giro bonaria scelta tra 100 frasi, ciascuna con emoji e di massimo 100 caratteri (il limite iniziale di 50 è stato portato a 100 dall'utente il 31 dicembre).
 
 ## Comportamento
 
 - `!random` da solo, nel gruppo autorizzato e da un mittente associato. Con argomenti o in privato è ignorato.
-- Risposta nel gruppo: `🎲 @persona frase`, con menzione vera di WhatsApp.
+- Risposta nel gruppo: `@persona frase`, con menzione vera di WhatsApp.
 - Può uscire chiunque sia nel gruppo e associato a un partecipante, compreso chi scrive. Esclusi gli assenti e i bambini.
 - Massimo 20 frasi ogni 10 minuti per evento; oltre il limite il bot tace. Se nessuno è taggabile o l'elenco dei membri non è leggibile, risponde con un testo fisso senza menzione.
 - Usa la funzione "Risposte spiritose" del pannello WhatsApp, evento per evento. Nei gruppi nuovi è spenta: va attivata per ricevere risposta. Con la funzione attiva la voce compare in `!aiuto`.

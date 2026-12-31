@@ -20,7 +20,7 @@ public sealed partial class WhatsAppIntegrationTests
     }
 
     [Fact]
-    public void RandomTextsAreOneHundredDistinctAndAtMostFiftyCharacters()
+    public void RandomTextsAreOneHundredDistinctAndAtMostOneHundredCharacters()
     {
         Assert.Equal(100, WhatsAppService.RandomJokeTexts.Count); Assert.Equal(100, WhatsAppService.RandomJokeTexts.Distinct().Count());
         Assert.All(WhatsAppService.RandomJokeTexts, text =>
@@ -49,7 +49,7 @@ public sealed partial class WhatsAppIntegrationTests
         {
             var reply = await service.IncomingAsync(Incoming("!RANDOM", "random-" + i));
             Assert.True(reply.Handled); Assert.False(reply.ReplyPrivately); Assert.NotNull(reply.ReplyOperationId);
-            var prefix = "🎲 @" + reply.ReplyMentionId!.Split('@')[0] + " ";
+            var prefix = "@" + reply.ReplyMentionId!.Split('@')[0] + " ";
             Assert.StartsWith(prefix, reply.ReplyText); Assert.Contains(reply.ReplyText![prefix.Length..], WhatsAppService.RandomJokeTexts);
             seen.Add(reply.ReplyMentionId); phrases.Add(reply.ReplyText[prefix.Length..]);
         }
